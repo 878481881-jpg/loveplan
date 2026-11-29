@@ -24,8 +24,8 @@
     <script src="https://cdn.tailwindcss.com"></script>
 
     <!-- 性能优化2：主用 jsDelivr + unpkg 双保险并延迟加载 Leaflet，避免阻塞首屏 -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.min.css'" />
-    <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.min.js';document.head.appendChild(s);"></script>
+    <link rel="stylesheet" href="assets/travel/leaflet.min.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.css'" />
+    <script defer src="assets/travel/leaflet.min.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js';document.head.appendChild(s);"></script>
 
     <style>
         * {
@@ -378,6 +378,7 @@
             background: linear-gradient(90deg, #0284c7, #f43f5e);
         }
     </style>
+    <script src="memorial-lock.js"></script>
 </head>
 
 <body class="h-[100dvh] w-screen flex flex-col items-center select-none">
@@ -390,7 +391,7 @@
             </a>
             <div class="flex-1 flex justify-center">
                 <h1 class="text-base sm:text-lg font-bold text-rose-500 flex items-center justify-center gap-1.5 drop-shadow-sm">
-                    <span>🗺️</span> 我们的旅游足迹 <span>✨</span>
+                    <span>🗺️</span> 我们的旅游足迹 <span id="syncStatusDot" title="同步状态" class="inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-400 border border-rose-100 ml-0.5">缓存</span>
                 </h1>
             </div>
             <button onclick="openVisitedModal()" title="已点亮城市清单" class="w-8 h-8 bg-white text-rose-500 rounded-full shadow-sm border border-rose-100 flex items-center justify-center transition-transform active:scale-95 flex-shrink-0 text-sm">
@@ -453,7 +454,7 @@
                 </div>
 
                 <div class="flex flex-col items-center shrink-0 px-1">
-                    <span id="distModeBadge" class="text-[9px] font-bold text-rose-500 bg-rose-50 border border-rose-100 px-1.5 py-0.5 rounded-full leading-none">单程奔赴</span>
+                    <button type="button" id="distModeBadge" onclick="event.stopPropagation(); setDistanceMode(!isRoundTripMode)" title="点击切换单程/往返" class="text-[9px] font-bold text-rose-500 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full leading-none active:scale-95">单程奔赴 ⇄</button>
                     <span class="text-[9px] text-gray-400 mt-0.5 leading-none">点看明细 ›</span>
                 </div>
 
@@ -495,22 +496,27 @@
                         <button id="lblBtnCity" onclick="toggleLabelMode('city')" class="px-2 py-0.5 rounded-full text-[10px] font-bold transition-all text-gray-500 hover:bg-rose-50">地级市</button>
                     </div>
 
-                    <div class="flex items-center gap-1">
-                        <button onclick="startFootprintReplay()" class="px-2 py-1 bg-gradient-to-r from-rose-400 to-pink-500 text-white rounded-full shadow-xs flex items-center gap-1 font-bold text-[10px] active:scale-95 transition-all">
-                            <span>▶</span><span>回放足迹</span>
+                    <div class="flex items-center gap-1 relative">
+                        <button onclick="startFootprintReplay()" class="px-2.5 py-1 bg-gradient-to-r from-rose-400 to-pink-500 text-white rounded-full shadow-xs flex items-center gap-1 font-bold text-[10px] active:scale-95 transition-all">
+                            <span>▶</span><span>回放</span>
                         </button>
-                        <button onclick="openAnnualReportModal()" class="px-2 py-1 bg-white/92 backdrop-blur-md rounded-full shadow-xs border border-rose-100 flex items-center gap-1 text-rose-500 font-bold text-[10px] active:scale-95 transition-all">
-                            <span>🎞️</span><span>海报</span>
+                        <button onclick="toggleMapToolbox()" id="btnMapToolbox" class="px-2.5 py-1 bg-white/95 backdrop-blur-md rounded-full shadow-xs border border-rose-100 flex items-center gap-1 text-rose-500 font-bold text-[10px] active:scale-95 transition-all">
+                            <span>🧰</span><span>工具 ▾</span>
                         </button>
-                    </div>
-
-                    <div class="flex items-center gap-1">
-                        <button onclick="toggleRouteLines()" id="btnRouteToggle" class="px-2 py-1 bg-white/92 backdrop-blur-md rounded-full shadow-xs border border-rose-100 flex items-center gap-1 text-rose-500 font-bold text-[10px] active:scale-95 transition-all">
-                            <span>✈️</span><span id="routeToggleText">奔赴航线</span>
-                        </button>
-                        <button onclick="loadAllCityBoundariesManual()" id="btnLoadAllCities" class="px-2 py-1 bg-white/92 backdrop-blur-md rounded-full shadow-xs border border-rose-100 flex items-center gap-1 text-rose-500 font-bold text-[10px] active:scale-95 transition-all">
-                            <span>🧩</span><span id="cityBoundText">全部市界</span>
-                        </button>
+                        <div id="mapToolboxMenu" class="hidden absolute top-8 right-0 w-28 bg-white/95 backdrop-blur-md rounded-2xl shadow-lg border border-rose-100 p-1.5 flex flex-col gap-1 z-30">
+                            <button onclick="toggleMapToolbox(false); openAnnualReportModal()" class="w-full px-2 py-1.5 rounded-xl text-[11px] font-bold text-rose-500 hover:bg-rose-50 flex items-center gap-1.5 text-left">
+                                <span>🎞️</span><span>总结海报</span>
+                            </button>
+                            <button onclick="toggleRouteLines()" id="btnRouteToggle" class="w-full px-2 py-1.5 rounded-xl text-[11px] font-bold text-rose-500 hover:bg-rose-50 flex items-center gap-1.5 text-left">
+                                <span>✈️</span><span id="routeToggleText">奔赴航线</span>
+                            </button>
+                            <button onclick="toggleWishlistPins()" id="btnWishToggle" class="w-full px-2 py-1.5 rounded-xl text-[11px] font-bold text-amber-600 hover:bg-amber-50 flex items-center gap-1.5 text-left">
+                                <span>⭐</span><span id="wishToggleText">想去星标</span>
+                            </button>
+                            <button onclick="loadAllCityBoundariesManual()" id="btnLoadAllCities" class="w-full px-2 py-1.5 rounded-xl text-[11px] font-bold text-rose-500 hover:bg-rose-50 flex items-center gap-1.5 text-left">
+                                <span>🧩</span><span id="cityBoundText">全部市界</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -523,7 +529,7 @@
                 <!-- 地图左下角快速搜索任意地级市定位 -->
                 <div id="mapSearchBoxWrap" class="absolute bottom-2.5 left-2.5 z-20">
                     <div class="relative flex items-center">
-                        <input id="mapCitySearch" type="text" placeholder="🔍 搜地级市定位/打卡..." oninput="handleMapCitySearch(this.value)" class="w-36 focus:w-48 transition-all text-[11px] bg-white/95 backdrop-blur-md text-gray-700 placeholder-gray-400 rounded-full pl-2.5 pr-6 py-1.5 shadow-md border border-rose-100 focus:outline-none focus:border-rose-300">
+                        <input id="mapCitySearch" type="text" placeholder="🔍 搜城市/拼音首字母(如xm)..." oninput="handleMapCitySearch(this.value)" class="w-36 focus:w-48 transition-all text-[11px] bg-white/95 backdrop-blur-md text-gray-700 placeholder-gray-400 rounded-full pl-2.5 pr-6 py-1.5 shadow-md border border-rose-100 focus:outline-none focus:border-rose-300">
                         <button id="clearMapSearchBtn" onclick="clearMapCitySearch()" class="hidden absolute right-2 text-gray-400 hover:text-rose-500 text-xs font-bold">×</button>
                         <div id="mapSearchDropdown" class="hidden absolute bottom-9 left-0 w-52 max-h-44 overflow-y-auto custom-scrollbar bg-white/98 backdrop-blur-md rounded-xl shadow-lg border border-rose-100 p-1 z-30"></div>
                     </div>
@@ -535,6 +541,7 @@
                     <div class="flex items-center justify-between gap-1.5 mb-1.5">
                         <div id="replayYearTabs" class="flex items-center gap-1 overflow-x-auto custom-scrollbar flex-1"></div>
                         <div class="flex items-center gap-1 shrink-0">
+                            <button id="replayTypeBtn" onclick="cycleReplayTripType()" title="切换全部/异地汇合/单方奔赴" class="px-2 py-0.5 rounded-full bg-sky-50 text-sky-600 border border-sky-100 text-[10px] font-bold active:scale-95">全部行程</button>
                             <button id="replayCamModeBtn" onclick="toggleReplayCameraMode()" title="切换全局/跟随视角" class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-500 border border-rose-100 text-[10px] font-bold active:scale-95">🎯 跟随</button>
                             <button onclick="stopFootprintReplay(true)" title="退出回放" class="w-5 h-5 rounded-full bg-gray-100 text-gray-500 text-xs font-bold flex items-center justify-center active:scale-90">×</button>
                         </div>
@@ -569,6 +576,7 @@
                         </div>
                     </div>
 
+                    <div id="replayNotesPreview" class="hidden mt-1.5 space-y-1"></div>
                     <!-- 底部：累计总奔赴里程 + 播放控制 -->
                     <div class="flex items-center justify-between mt-2 pt-1.5 border-t border-rose-50 gap-1.5">
                         <div class="flex items-center gap-1.5 text-[10px] font-bold min-w-0">
@@ -614,10 +622,25 @@
                 </select>
             </div>
 
+            <div class="flex items-center gap-1.5 mb-1.5 shrink-0">
+                <input id="wallSearchInput" type="text" oninput="onWallFilterChanged()" placeholder="🔍 搜文案 / 城市 / 碎碎念..." class="flex-1 min-w-0 text-[11px] bg-white/95 border border-rose-100 text-gray-700 placeholder-gray-400 rounded-full px-3 py-1.5 focus:outline-none focus:border-rose-300 shadow-xs">
+                <select id="wallAuthorFilter" onchange="onWallFilterChanged()" class="text-[11px] bg-white/95 border border-rose-100 text-rose-500 rounded-full px-2 py-1.5 font-bold shrink-0">
+                    <option value="ALL">两人</option>
+                    <option value="哼哼">哼哼</option>
+                    <option value="亲亲">亲亲</option>
+                </select>
+                <select id="wallYearFilter" onchange="onWallFilterChanged()" class="text-[11px] bg-white/95 border border-rose-100 text-rose-500 rounded-full px-2 py-1.5 font-bold shrink-0">
+                    <option value="ALL">全部年份</option>
+                </select>
+            </div>
+
             <div id="wallTagFilterBar" class="flex items-center gap-1.5 overflow-x-auto custom-scrollbar mb-2 px-0.5 shrink-0"></div>
 
-            <div class="w-full flex-1 min-h-0 bg-white/60 p-2.5 rounded-2xl shadow-sm border border-rose-100/60 backdrop-blur-md overflow-y-auto custom-scrollbar">
-                <div id="photoGrid" class="w-full pb-6"></div>
+            <div id="wallScrollContainer" class="w-full flex-1 min-h-0 bg-white/60 p-2.5 rounded-2xl shadow-sm border border-rose-100/60 backdrop-blur-md overflow-y-auto custom-scrollbar">
+                <div id="photoGrid" class="w-full pb-4"></div>
+                <div id="wallLoadMoreWrap" class="hidden text-center pb-4">
+                    <button onclick="loadMoreWallPosts()" class="px-4 py-1.5 bg-white text-rose-500 border border-rose-200 rounded-full text-xs font-bold shadow-xs active:scale-95">加载更多足迹 ↓</button>
+                </div>
             </div>
         </div>
 
@@ -746,7 +769,13 @@
                 </div>
                 <button onclick="closeVisitedModal()" class="w-8 h-8 rounded-full bg-rose-50 text-rose-500 font-bold text-lg flex items-center justify-center">×</button>
             </div>
-            <div id="visitedOverviewContent" class="p-3.5 overflow-y-auto custom-scrollbar space-y-2.5 flex-1"></div>
+            <div class="px-3.5 pt-2.5 pb-1 flex items-center gap-1.5 shrink-0">
+                <button id="ovTabAll" onclick="switchOverviewFilter('all')" class="px-3 py-1 rounded-full text-xs font-bold bg-rose-500 text-white shadow-xs">全部</button>
+                <button id="ovTabLit" onclick="switchOverviewFilter('lit')" class="px-3 py-1 rounded-full text-xs font-bold bg-white text-rose-500 border border-rose-100">🚩 已点亮</button>
+                <button id="ovTabWish" onclick="switchOverviewFilter('wish')" class="px-3 py-1 rounded-full text-xs font-bold bg-white text-amber-600 border border-amber-200">⭐ 想去清单 (<span id="ovWishCount">0</span>)</button>
+                <span class="text-[10px] text-gray-400 ml-auto">点☆加入想去</span>
+            </div>
+            <div id="visitedOverviewContent" class="p-3.5 pt-2 overflow-y-auto custom-scrollbar space-y-2.5 flex-1"></div>
         </div>
     </div>
 
@@ -1434,6 +1463,26 @@
             ]}
         ];
 
+
+        // 纯 JS 中文拼音首字母索引（支持输入 xm 搜厦门、dg 搜东莞等，零外部库）
+        const PY_BOUNDARY = '阿芭擦搭蛾发噶哈讥喀垃妈拿哦啪期然撒塌挖昔压匝'.split('');
+        const PY_LETTERS  = 'ABCDEFGHJKLMNOPQRSTWXYZ'.split('');
+        const zhCollator = (typeof Intl !== 'undefined' && Intl.Collator) ? new Intl.Collator('zh-CN') : null;
+        function getCharPinyinInitial(ch) {
+            if (/[a-zA-Z0-9]/.test(ch)) return ch.toLowerCase();
+            if (!zhCollator || !/[\u4e00-\u9fa5]/.test(ch)) return '';
+            for (let i = PY_BOUNDARY.length - 1; i >= 0; i--) {
+                if (zhCollator.compare(ch, PY_BOUNDARY[i]) >= 0) return PY_LETTERS[i].toLowerCase();
+            }
+            return '';
+        }
+        function getPinyinInitials(str) {
+            if (!str) return '';
+            let out = '';
+            for (let i = 0; i < str.length; i++) out += getCharPinyinInitial(str[i]);
+            return out;
+        }
+
         // 构建快速检索表
         const ALL_CITIES_FLAT = [];
         const CAPITAL_CITIES = [];
@@ -1456,7 +1505,9 @@
                     shortCity: c.name.replace(/(市|地区|自治州|盟|特别行政区|林区|县)$/g, ''),
                     lat: c.lat,
                     lng: c.lng,
-                    isCapital
+                    isCapital,
+                    py: getPinyinInitials(c.name.replace(/(市|地区|自治州|盟|特别行政区|林区|县)$/g, '')),
+                    provPy: getPinyinInitials(p.short)
                 };
                 ALL_CITIES_FLAT.push(item);
                 if (isCapital) CAPITAL_CITIES.push(item);
@@ -1541,6 +1592,9 @@
         const OWNER_REPO = '878481881-jpg/loveplan';
         const FILE_TRAVEL = 'data/Travel.json';
         const TRAVEL_CACHE_KEY = 'loveGacha_travelCache_v1';
+        const TRAVEL_ETAG_KEY = 'loveGacha_travelEtag_v1';
+        const DIST_CACHE_KEY = 'loveGacha_distSummaryCache_v1';
+        const WISHLIST_CACHE_KEY = 'loveGacha_travelWishlist_v1';
 
         let travelData = { posts: [] };
         let travelSha = null;
@@ -1581,6 +1635,13 @@
         let routeLayerGroup = null;
         let replayLayerGroup = null;
         let markerLayerGroup = null;
+        let wishlistLayerGroup = null;
+        let isWishlistPinsVisible = localStorage.getItem('loveGacha_wishPinsVisible') !== 'false';
+        let overviewFilterMode = 'all';
+        let isUploadViewInited = false;
+        let wallVisibleCount = 12;
+        const WALL_PAGE_SIZE = 12;
+        let lastRenderedWallList = [];
 
         let currentLabelMode = localStorage.getItem('loveGacha_mapLabelMode') || 'province';
         let isRouteVisible = localStorage.getItem('loveGacha_mapRouteVisible') === 'true';
@@ -1611,9 +1672,52 @@
             }
         }
 
-        document.addEventListener('DOMContentLoaded', async function() {
+        function setSyncStatus(mode, text) {
+            const el = document.getElementById('syncStatusDot');
+            if (!el) return;
+            if (mode === 'synced') {
+                el.className = 'inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-500 border border-rose-200 ml-0.5';
+                el.innerText = text || '已同步';
+            } else if (mode === 'syncing') {
+                el.className = 'inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-600 border border-sky-200 ml-0.5';
+                el.innerText = text || '同步中';
+            } else {
+                el.className = 'inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-600 border border-amber-200 ml-0.5';
+                el.innerText = text || '缓存';
+            }
+        }
+
+        function initUploadViewOnce() {
+            if (isUploadViewInited) return;
+            isUploadViewInited = true;
             initProvinceCitySelects();
             renderUploadTagsUI();
+        }
+
+        function toggleMapToolbox(forceState) {
+            const menu = document.getElementById('mapToolboxMenu');
+            if (!menu) return;
+            const shouldOpen = typeof forceState === 'boolean' ? forceState : menu.classList.contains('hidden');
+            menu.classList.toggle('hidden', !shouldOpen);
+        }
+
+        document.addEventListener('click', (e) => {
+            const menu = document.getElementById('mapToolboxMenu');
+            const btn = document.getElementById('btnMapToolbox');
+            if (menu && !menu.classList.contains('hidden') && !menu.contains(e.target) && (!btn || !btn.contains(e.target))) {
+                menu.classList.add('hidden');
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', async function() {
+            const wallScroll = document.getElementById('wallScrollContainer');
+            if (wallScroll) {
+                wallScroll.addEventListener('scroll', () => {
+                    if (wallScroll.scrollTop + wallScroll.clientHeight >= wallScroll.scrollHeight - 160) {
+                        if (wallVisibleCount < lastRenderedWallList.length) loadMoreWallPosts();
+                    }
+                }, { passive: true });
+            }
             document.getElementById('formTripDate').value = new Date().toISOString().split('T')[0];
             updateLabelModeButtons();
             updateRouteButtonUI();
@@ -1636,7 +1740,8 @@
 
             // 2. 三路并行预热：全国 GeoJSON 缓存/拉取 + 云端足迹同步 + Leaflet 引擎加载
             chinaGeoPreloadPromise = fetchGeoJSONWithCache(
-                'china_100000_full',
+                'china_100000_lite_v1',
+                './assets/travel/china-provinces-lite.json',
                 'https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json'
             );
             const dataPromise = fetchTravelData();
@@ -1705,7 +1810,8 @@
                 dropdown.classList.add('hidden');
                 return;
             }
-            const matches = ALL_CITIES_FLAT.filter(c => c.city.includes(kw) || c.province.includes(kw)).slice(0, 12);
+            const kwLow = kw.toLowerCase();
+            const matches = ALL_CITIES_FLAT.filter(c => c.city.includes(kw) || c.province.includes(kw) || (c.py && c.py.includes(kwLow)) || (c.provPy && c.provPy.includes(kwLow))).slice(0, 12);
             if (matches.length === 0) {
                 dropdown.innerHTML = `<div class="text-xs text-gray-400 p-2 text-center">未找到匹配的地级市</div>`;
             } else {
@@ -1755,6 +1861,7 @@
             cityGeoLayerGroup = L.layerGroup().addTo(map);
             routeLayerGroup = L.layerGroup().addTo(map);
             labelLayerGroup = L.layerGroup().addTo(map);
+            wishlistLayerGroup = L.layerGroup().addTo(map);
             markerLayerGroup = L.layerGroup().addTo(map);
 
             fitChinaBoundsOnMobile(false);
@@ -1786,7 +1893,10 @@
             });
 
             loadChinaProvinceGeoJSON();
-            renderGeoLabels();
+            requestAnimationFrame(() => {
+                renderGeoLabels();
+                renderWishlistPins();
+            });
         }
 
         function fitChinaBoundsOnMobile(animate = true) {
@@ -1800,21 +1910,36 @@
             });
         }
 
-        async function fetchGeoJSONWithCache(cacheKey, url) {
+        async function fetchGeoJSONWithCache(cacheKey, url, fallbackUrl) {
             const cached = await GeoCacheDB.get(cacheKey);
             if (cached) return cached;
-            const res = await fetch(url, { referrerPolicy: 'no-referrer', cache: 'force-cache' });
-            if (!res.ok) return null;
-            const data = await res.json();
-            GeoCacheDB.set(cacheKey, data);
-            return data;
+            try {
+                const res = await fetch(url, { referrerPolicy: 'no-referrer', cache: 'force-cache' });
+                if (res.ok) {
+                    const data = await res.json();
+                    GeoCacheDB.set(cacheKey, data);
+                    return data;
+                }
+            } catch (e) {}
+            if (fallbackUrl) {
+                try {
+                    const res2 = await fetch(fallbackUrl, { referrerPolicy: 'no-referrer', cache: 'force-cache' });
+                    if (res2.ok) {
+                        const data2 = await res2.json();
+                        GeoCacheDB.set(cacheKey, data2);
+                        return data2;
+                    }
+                } catch (e) {}
+            }
+            return null;
         }
 
         async function loadChinaProvinceGeoJSON() {
             const badge = document.getElementById('mapLoadingBadge');
             try {
                 const chinaGeo = await (chinaGeoPreloadPromise || fetchGeoJSONWithCache(
-                    'china_100000_full',
+                    'china_100000_lite_v1',
+                    './assets/travel/china-provinces-lite.json',
                     'https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json'
                 ));
                 if (chinaGeo && map) {
@@ -2091,10 +2216,14 @@
                         return vb - va;
                     });
 
-                candidates.forEach(c => {
+                let placedCities = 0;
+                for (let idx = 0; idx < candidates.length; idx++) {
+                    if (placedCities >= 60) break;
+                    const c = candidates[idx];
                     const pt = map.latLngToContainerPoint([c.lat, c.lng]);
                     const visited = isCityVisited(c.city);
-                    if (!tryPlaceBox(pt, boxW, boxH)) return;
+                    if (!tryPlaceBox(pt, boxW, boxH)) continue;
+                    placedCities++;
                     const icon = L.divIcon({
                         className: 'geo-label-wrapper',
                         html: `<span class="geo-label-city ${visited ? 'visited' : ''}"><span class="dot"></span>${c.shortCity}</span>`,
@@ -2106,7 +2235,7 @@
                         openCityInteraction(c.province, c.city);
                     });
                     m.addTo(labelLayerGroup);
-                });
+                }
             }
         }
 
@@ -2197,7 +2326,8 @@
             const summary = computeTravelDistanceSummary();
             document.getElementById('statHengDist').innerText = summary.hengTotal.toLocaleString();
             document.getElementById('statQinDist').innerText = summary.qinTotal.toLocaleString();
-            document.getElementById('distModeBadge').innerText = isRoundTripMode ? '往返总程' : '单程奔赴';
+            document.getElementById('distModeBadge').innerText = isRoundTripMode ? '往返总程 ⇄' : '单程奔赴 ⇄';
+            try { localStorage.setItem(DIST_CACHE_KEY, JSON.stringify({ heng: summary.hengTotal, qin: summary.qinTotal, round: isRoundTripMode })); } catch (e) {}
 
             if (!document.getElementById('distanceDetailModal').classList.contains('hidden')) {
                 renderDistanceModalContent();
@@ -2471,7 +2601,8 @@
                 return;
             }
             clearBtn.classList.remove('hidden');
-            const matches = ALL_CITIES_FLAT.filter(c => c.city.includes(kw) || c.province.includes(kw)).slice(0, 10);
+            const kwLow = kw.toLowerCase();
+            const matches = ALL_CITIES_FLAT.filter(c => c.city.includes(kw) || c.province.includes(kw) || (c.py && c.py.includes(kwLow)) || (c.provPy && c.provPy.includes(kwLow))).slice(0, 10);
             if (matches.length === 0) {
                 dropdown.innerHTML = `<div class="text-xs text-gray-400 p-2 text-center">未找到该地级市</div>`;
             } else {
@@ -2636,6 +2767,7 @@
         }
 
         function jumpToUploadWithCity(province, city) {
+            initUploadViewOnce();
             switchMainTab('upload');
             if (province) {
                 document.getElementById('formProvince').value = province;
@@ -2676,24 +2808,115 @@
                     </div>
                 `;
             } else {
-                const cityCounts = {};
+                const cityStats = {};
                 posts.forEach(p => {
                     const c = normalizeCityName(p.city);
-                    cityCounts[c] = (cityCounts[c] || 0) + 1;
+                    const ts = p.tripDate ? new Date(p.tripDate + 'T00:00:00').getTime() : (p.time || 0);
+                    const yr = (p.tripDate || new Date(p.time || Date.now()).toISOString().split('T')[0]).slice(2, 4);
+                    if (!cityStats[c]) cityStats[c] = { count: 0, latestTs: 0, yr };
+                    cityStats[c].count++;
+                    if (ts >= cityStats[c].latestTs) {
+                        cityStats[c].latestTs = ts;
+                        cityStats[c].yr = yr;
+                    }
                 });
-                chipsBar.innerHTML = Array.from(visitedCitiesSet).map(cityName => {
+                const sortedCities = Array.from(visitedCitiesSet).sort((a, b) => (cityStats[b].latestTs || 0) - (cityStats[a].latestTs || 0));
+                const topCities = sortedCities.slice(0, 20);
+                let chipsHtml = topCities.map(cityName => {
                     const meta = CITY_MAP_BY_NAME[cityName];
                     const lat = meta ? meta.lat : 35.8;
                     const lng = meta ? meta.lng : 104.2;
                     const prov = meta ? meta.province : '';
+                    const st = cityStats[cityName];
                     return `
                         <button onclick="flyToSearchedCity('${prov}', '${cityName}', ${lat}, ${lng})" class="px-2.5 py-1 bg-white/95 active:bg-rose-500 active:text-white text-rose-500 rounded-full text-[11px] font-bold shadow-xs border border-rose-100 whitespace-nowrap transition-all flex items-center gap-1 shrink-0">
                             <span>📍 ${cityName.replace(/(市|自治州|地区|盟|特别行政区)$/g, '')}</span>
-                            <span class="text-[10px] opacity-75">(${cityCounts[cityName]})</span>
+                            <span class="text-[9px] text-gray-400">'${st.yr}</span>
+                            <span class="text-[10px] opacity-75">(${st.count})</span>
                         </button>
                     `;
                 }).join('');
+                if (sortedCities.length > 20) {
+                    chipsHtml += `<button onclick="openVisitedModal()" class="px-2.5 py-1 bg-rose-50 text-rose-500 rounded-full text-[11px] font-bold border border-rose-200 whitespace-nowrap shrink-0">全部 ${sortedCities.length} 城 ›</button>`;
+                }
+                chipsBar.innerHTML = chipsHtml;
             }
+        }
+
+        function getWishlistSet() {
+            const list = Array.isArray(travelData.wishlist) ? travelData.wishlist : [];
+            if (list.length > 0) return new Set(list.map(normalizeCityName));
+            try {
+                const local = JSON.parse(localStorage.getItem(WISHLIST_CACHE_KEY) || '[]');
+                return new Set(local.map(normalizeCityName));
+            } catch (e) {
+                return new Set();
+            }
+        }
+
+        async function toggleCityWishlist(cityName, event) {
+            if (event) event.stopPropagation();
+            const norm = normalizeCityName(cityName);
+            const set = getWishlistSet();
+            if (set.has(norm)) {
+                set.delete(norm);
+                showToast(`已从想去清单移除【${norm}】`);
+            } else {
+                set.add(norm);
+                showToast(`⭐ 已将【${norm}】加入想去清单！`);
+            }
+            const arr = Array.from(set);
+            travelData.wishlist = arr;
+            try {
+                localStorage.setItem(WISHLIST_CACHE_KEY, JSON.stringify(arr));
+                localStorage.setItem(TRAVEL_CACHE_KEY, JSON.stringify(travelData));
+            } catch (e) {}
+            renderWishlistPins();
+            if (!document.getElementById('visitedOverviewModal').classList.contains('hidden')) {
+                openVisitedModal();
+            }
+            if (GITHUB_TOKEN) {
+                const upRes = await updateFile(FILE_TRAVEL, travelData, travelSha);
+                if (upRes.success) travelSha = upRes.sha;
+            }
+        }
+
+        function toggleWishlistPins() {
+            isWishlistPinsVisible = !isWishlistPinsVisible;
+            localStorage.setItem('loveGacha_wishPinsVisible', String(isWishlistPinsVisible));
+            renderWishlistPins();
+            showToast(isWishlistPinsVisible ? "已显示想去清单星标 ⭐" : "已隐藏想去清单星标");
+        }
+
+        function renderWishlistPins() {
+            const txt = document.getElementById('wishToggleText');
+            if (txt) txt.innerText = isWishlistPinsVisible ? '星标开' : '想去星标';
+            if (!map || !wishlistLayerGroup) return;
+            wishlistLayerGroup.clearLayers();
+            if (!isWishlistPinsVisible) return;
+
+            const visitedSet = new Set((travelData.posts || []).map(p => normalizeCityName(p.city)));
+            getWishlistSet().forEach(cityName => {
+                if (visitedSet.has(cityName)) return;
+                const meta = CITY_MAP_BY_NAME[cityName];
+                if (!meta) return;
+                const icon = L.divIcon({
+                    className: 'geo-label-wrapper',
+                    html: `<span class="inline-flex items-center gap-0.5 bg-amber-50 text-amber-600 border border-amber-200 px-1.5 py-0.5 rounded-full text-[9px] font-bold shadow-xs whitespace-nowrap" style="transform:translate(-50%,-50%);">⭐ ${meta.shortCity}</span>`,
+                    iconSize: [0, 0]
+                });
+                const m = L.marker([meta.lat, meta.lng], { icon, zIndexOffset: 120 });
+                m.on('click', (e) => {
+                    L.DomEvent.stopPropagation(e);
+                    openCityInteraction(meta.province, meta.city);
+                });
+                m.addTo(wishlistLayerGroup);
+            });
+        }
+
+        function switchOverviewFilter(mode) {
+            overviewFilterMode = mode;
+            openVisitedModal();
         }
 
         function openVisitedModal() {
@@ -2702,12 +2925,38 @@
             const sub = document.getElementById('visitedOverviewSub');
 
             const visitedCitiesSet = new Set((travelData.posts || []).map(p => normalizeCityName(p.city)));
+            const wishSet = getWishlistSet();
             let visitedProvCount = 0;
+
+            const countEl = document.getElementById('ovWishCount');
+            if (countEl) countEl.innerText = wishSet.size;
+
+            const tabMap = { all: 'ovTabAll', lit: 'ovTabLit', wish: 'ovTabWish' };
+            Object.entries(tabMap).forEach(([k, id]) => {
+                const btn = document.getElementById(id);
+                if (!btn) return;
+                if (overviewFilterMode === k) {
+                    btn.className = k === 'wish'
+                        ? 'px-3 py-1 rounded-full text-xs font-bold bg-amber-500 text-white shadow-xs'
+                        : 'px-3 py-1 rounded-full text-xs font-bold bg-rose-500 text-white shadow-xs';
+                } else {
+                    btn.className = k === 'wish'
+                        ? 'px-3 py-1 rounded-full text-xs font-bold bg-white text-amber-600 border border-amber-200'
+                        : 'px-3 py-1 rounded-full text-xs font-bold bg-white text-rose-500 border border-rose-100';
+                }
+            });
 
             let html = '';
             CHINA_REGIONS.forEach(region => {
                 const litCities = region.cities.filter(c => visitedCitiesSet.has(c.name));
                 if (litCities.length > 0) visitedProvCount++;
+
+                const visibleCities = region.cities.filter(c => {
+                    if (overviewFilterMode === 'lit') return visitedCitiesSet.has(c.name);
+                    if (overviewFilterMode === 'wish') return wishSet.has(c.name);
+                    return true;
+                });
+                if (visibleCities.length === 0) return;
 
                 html += `
                     <div class="bg-white rounded-2xl p-3 shadow-xs border border-rose-100">
@@ -2720,21 +2969,28 @@
                             </span>
                         </div>
                         <div class="flex flex-wrap gap-1.5">
-                            ${region.cities.map(c => {
+                            ${visibleCities.map(c => {
                                 const lit = visitedCitiesSet.has(c.name);
-                                return `
-                                    <span onclick="closeVisitedModal(); flyToSearchedCity('${region.prov}', '${c.name}', ${c.lat}, ${c.lng})"
-                                          class="px-2 py-0.5 rounded-md text-[11px] cursor-pointer transition-all ${lit ? 'bg-rose-500 text-white font-bold shadow-xs' : 'bg-gray-50 text-gray-500 active:bg-rose-50 active:text-rose-500'}">
-                                        ${c.name.replace(/(市|自治州|地区|盟|特别行政区)$/g, '')}
-                                    </span>
-                                `;
+                                const wished = wishSet.has(c.name);
+                                const shortName = c.name.replace(/(市|自治州|地区|盟|特别行政区)$/g, '');
+                                if (lit) {
+                                    return `<span onclick="closeVisitedModal(); flyToSearchedCity('${region.prov}', '${c.name}', ${c.lat}, ${c.lng})" class="px-2 py-0.5 rounded-md text-[11px] cursor-pointer bg-rose-500 text-white font-bold shadow-xs">${shortName}</span>`;
+                                }
+                                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] ${wished ? 'bg-amber-50 text-amber-600 border border-amber-200 font-bold' : 'bg-gray-50 text-gray-500'}">
+                                    <span onclick="closeVisitedModal(); flyToSearchedCity('${region.prov}', '${c.name}', ${c.lat}, ${c.lng})" class="cursor-pointer">${shortName}</span>
+                                    <button type="button" onclick="toggleCityWishlist('${c.name}', event)" title="加入/取消想去清单" class="text-[10px] leading-none">${wished ? '⭐' : '☆'}</button>
+                                </span>`;
                             }).join('')}
                         </div>
                     </div>
                 `;
             });
 
-            sub.innerText = `已点亮 ${visitedProvCount} 个省级行政区 · ${visitedCitiesSet.size} / ${ALL_CITIES_FLAT.length} 个地级市`;
+            if (!html) {
+                html = `<div class="bg-white rounded-2xl p-6 text-center text-xs text-gray-400 border border-rose-100">${overviewFilterMode === 'wish' ? '还没有加入想去清单的城市，切到「全部」点击城市旁的 ☆ 即可收藏哦 ⭐' : '暂无已点亮城市'}</div>`;
+            }
+
+            sub.innerText = `已点亮 ${visitedProvCount} 省 · ${visitedCitiesSet.size}/${ALL_CITIES_FLAT.length} 市 · ⭐想去 ${wishSet.size} 城`;
             content.innerHTML = html;
             modal.classList.remove('hidden');
         }
@@ -2775,8 +3031,13 @@
                     renderApplePhotoMarkers();
                 }, 60);
             }
+            if (tab === 'upload') {
+                initUploadViewOnce();
+            }
             if (tab === 'wall') {
                 renderProvinceFilterTabs();
+                populateWallYearFilter();
+                wallVisibleCount = WALL_PAGE_SIZE;
                 renderWall();
             }
         }
@@ -2841,6 +3102,25 @@
             </div>`;
         }
 
+        function populateWallYearFilter() {
+            const sel = document.getElementById('wallYearFilter');
+            if (!sel) return;
+            const prev = sel.value || 'ALL';
+            const years = Array.from(new Set((travelData.posts || []).map(p => (p.tripDate || new Date(p.time || Date.now()).toISOString().split('T')[0]).slice(0, 4)).filter(y => /^\d{4}$/.test(y)))).sort((a, b) => b.localeCompare(a));
+            sel.innerHTML = `<option value="ALL">全部年份</option>` + years.map(y => `<option value="${y}">${y}年</option>`).join('');
+            if (prev === 'ALL' || years.includes(prev)) sel.value = prev;
+        }
+
+        function onWallFilterChanged() {
+            wallVisibleCount = WALL_PAGE_SIZE;
+            renderWall();
+        }
+
+        function loadMoreWallPosts() {
+            wallVisibleCount += WALL_PAGE_SIZE;
+            renderWall();
+        }
+
         function renderWall() {
             renderWallTagFilterBar();
             const container = document.getElementById('photoGrid');
@@ -2858,6 +3138,28 @@
             if (currentWallTagFilter !== '全部') {
                 displayList = displayList.filter(p => Array.isArray(p.tags) && p.tags.includes(currentWallTagFilter));
             }
+            const kwInput = document.getElementById('wallSearchInput');
+            const kw = kwInput ? kwInput.value.trim().toLowerCase() : '';
+            if (kw) {
+                displayList = displayList.filter(p => {
+                    const haystack = [
+                        p.city, p.province, p.description, p.uploader,
+                        p.notes && p.notes.heng, p.notes && p.notes.qin,
+                        ...(p.tags || [])
+                    ].filter(Boolean).join(' ').toLowerCase();
+                    return haystack.includes(kw);
+                });
+            }
+            const authorSel = document.getElementById('wallAuthorFilter');
+            if (authorSel && authorSel.value !== 'ALL') {
+                const aKey = authorSel.value;
+                displayList = displayList.filter(p => (p.uploader || '').includes(aKey));
+            }
+            const yearSel = document.getElementById('wallYearFilter');
+            if (yearSel && yearSel.value !== 'ALL') {
+                const yKey = yearSel.value;
+                displayList = displayList.filter(p => (p.tripDate || new Date(p.time || Date.now()).toISOString().split('T')[0]).startsWith(yKey));
+            }
 
             if (sortMode === 'time') {
                 displayList.sort((a, b) => b.time - a.time);
@@ -2874,7 +3176,12 @@
             let rightColHtml = '';
             const localLikes = JSON.parse(localStorage.getItem('loveGacha_myTravelLikes') || '[]');
 
-            displayList.forEach((item, index) => {
+            lastRenderedWallList = displayList;
+            const visibleSlice = displayList.slice(0, wallVisibleCount);
+            const loadMoreWrap = document.getElementById('wallLoadMoreWrap');
+            if (loadMoreWrap) loadMoreWrap.classList.toggle('hidden', displayList.length <= wallVisibleCount);
+
+            visibleSlice.forEach((item, index) => {
                 const dateStr = item.tripDate || new Date(item.time).toLocaleDateString();
                 const imgs = getPostImages(item);
                 const displayThumb = imgs[0] ? (imgs[0].thumbUrl || imgs[0].url) : '';
@@ -2951,6 +3258,131 @@
         // =========================================================================
         // 12. 多图上传（最多9张）、缩略图生成、GitHub API 同步
         // =========================================================================
+
+        // 纯 JS 轻量 JPEG EXIF 解析器（读取拍摄日期与 GPS 经纬度，自动填日期并匹配最近城市）
+        function parseJpegExif(arrayBuffer) {
+            try {
+                const view = new DataView(arrayBuffer);
+                if (view.getUint16(0, false) !== 0xFFD8) return null;
+                let offset = 2;
+                const len = view.byteLength;
+                while (offset < len - 4) {
+                    const marker = view.getUint16(offset, false);
+                    offset += 2;
+                    if (marker === 0xFFE1) {
+                        if (view.getUint32(offset + 2, false) !== 0x45786966) return null;
+                        const tiffStart = offset + 8;
+                        const little = view.getUint16(tiffStart, false) === 0x4949;
+                        const firstIfd = view.getUint32(tiffStart + 4, little);
+                        const result = {};
+
+                        function readAscii(off, count) {
+                            let s = '';
+                            for (let i = 0; i < count - 1; i++) {
+                                const c = view.getUint8(off + i);
+                                if (c === 0) break;
+                                s += String.fromCharCode(c);
+                            }
+                            return s;
+                        }
+                        function readRationals(off, count) {
+                            const arr = [];
+                            for (let i = 0; i < count; i++) {
+                                const num = view.getUint32(off + i * 8, little);
+                                const den = view.getUint32(off + i * 8 + 4, little) || 1;
+                                arr.push(num / den);
+                            }
+                            return arr;
+                        }
+                        function parseIfd(dirOff, target) {
+                            if (!dirOff || tiffStart + dirOff + 2 > len) return;
+                            const entries = view.getUint16(tiffStart + dirOff, little);
+                            for (let i = 0; i < entries; i++) {
+                                const eOff = tiffStart + dirOff + 2 + i * 12;
+                                if (eOff + 12 > len) break;
+                                const tag = view.getUint16(eOff, little);
+                                const count = view.getUint32(eOff + 4, little);
+                                const valOff = view.getUint32(eOff + 8, little);
+                                target[tag] = { count, valOff, eOff };
+                            }
+                        }
+
+                        const ifd0 = {};
+                        parseIfd(firstIfd, ifd0);
+                        if (ifd0[0x8769]) {
+                            const exifIfd = {};
+                            parseIfd(ifd0[0x8769].valOff, exifIfd);
+                            const dt = exifIfd[0x9003] || exifIfd[0x9004];
+                            if (dt && dt.count >= 10) {
+                                const rawDt = readAscii(tiffStart + dt.valOff, dt.count);
+                                const m = rawDt.match(/^(\d{4}):(\d{2}):(\d{2})/);
+                                if (m) result.date = `${m[1]}-${m[2]}-${m[3]}`;
+                            }
+                        }
+                        if (ifd0[0x8825]) {
+                            const gpsIfd = {};
+                            parseIfd(ifd0[0x8825].valOff, gpsIfd);
+                            if (gpsIfd[0x0002] && gpsIfd[0x0004]) {
+                                const latArr = readRationals(tiffStart + gpsIfd[0x0002].valOff, 3);
+                                const lngArr = readRationals(tiffStart + gpsIfd[0x0004].valOff, 3);
+                                if (latArr.length === 3 && lngArr.length === 3) {
+                                    let lat = latArr[0] + latArr[1] / 60 + latArr[2] / 3600;
+                                    let lng = lngArr[0] + lngArr[1] / 60 + lngArr[2] / 3600;
+                                    if (gpsIfd[0x0001] && String.fromCharCode(view.getUint8(gpsIfd[0x0001].eOff + 8)) === 'S') lat = -lat;
+                                    if (gpsIfd[0x0003] && String.fromCharCode(view.getUint8(gpsIfd[0x0003].eOff + 8)) === 'W') lng = -lng;
+                                    if (lat > 10 && lat < 55 && lng > 70 && lng < 140) {
+                                        result.lat = lat;
+                                        result.lng = lng;
+                                    }
+                                }
+                            }
+                        }
+                        return result;
+                    } else if ((marker & 0xFF00) !== 0xFF00) {
+                        break;
+                    } else {
+                        offset += view.getUint16(offset, false);
+                    }
+                }
+            } catch (e) {}
+            return null;
+        }
+
+        function findNearestCity(lat, lng) {
+            let best = null;
+            let bestDist = Infinity;
+            ALL_CITIES_FLAT.forEach(c => {
+                const d = haversineKm(lat, lng, c.lat, c.lng);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = c;
+                }
+            });
+            return bestDist <= 95 ? best : null;
+        }
+
+        function compressOriginalBase64(dataUrl, maxEdge = 1600, quality = 0.82) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = function() {
+                    let w = img.width, h = img.height;
+                    if (Math.max(w, h) > maxEdge) {
+                        const ratio = maxEdge / Math.max(w, h);
+                        w = Math.round(w * ratio);
+                        h = Math.round(h * ratio);
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    resolve(canvas.toDataURL('image/jpeg', quality).split(',')[1]);
+                };
+                img.onerror = () => resolve(dataUrl.split(',')[1]);
+                img.src = dataUrl;
+            });
+        }
+
         function handleImageSelect(event) {
             const files = Array.from(event.target.files || []);
             if (files.length === 0) return;
@@ -2966,10 +3398,33 @@
                 showToast(`最多支持 9 张，已选取前 ${remain} 张`);
             }
 
-            toProcess.forEach(file => {
-                if (file.size > 10 * 1024 * 1024) {
+            let exifDetected = false;
+            toProcess.forEach((file, idx) => {
+                if (file.size > 15 * 1024 * 1024) {
                     showToast(`${file.name} 超过 10MB，已跳过`);
                     return;
+                }
+                if (idx === 0 && !exifDetected && /jpe?g$/i.test(file.name || file.type)) {
+                    exifDetected = true;
+                    file.arrayBuffer().then(buf => {
+                        const exif = parseJpegExif(buf);
+                        if (!exif) return;
+                        const tips = [];
+                        if (exif.date) {
+                            const dEl = document.getElementById('formTripDate');
+                            if (dEl) dEl.value = exif.date;
+                            tips.push(`日期 ${exif.date}`);
+                        }
+                        if (exif.lat && exif.lng) {
+                            const nearest = findNearestCity(exif.lat, exif.lng);
+                            if (nearest) {
+                                document.getElementById('formProvince').value = nearest.province;
+                                onProvinceChange(nearest.city);
+                                tips.push(`城市 ${nearest.city}`);
+                            }
+                        }
+                        if (tips.length > 0) showToast(`✨ 已从照片自动识别：${tips.join(' · ')}`);
+                    }).catch(() => {});
                 }
                 const reader = new FileReader();
                 reader.onload = function(e) {
@@ -3049,24 +3504,38 @@
             renderUploadTagsUI();
         }
 
-        async function fetchTravelData() {
+        async function fetchTravelData(force = false) {
             if (!GITHUB_TOKEN) return false;
+            setSyncStatus('syncing', '同步中');
             try {
-                const timestamp = Date.now();
-                const response = await fetch(`https://api.github.com/repos/${OWNER_REPO}/contents/${FILE_TRAVEL}?t=${timestamp}`, {
+                const headers = {
+                    'Accept': 'application/vnd.github.v3+json',
+                    'Authorization': `Bearer ${GITHUB_TOKEN}`
+                };
+                const savedEtag = !force ? localStorage.getItem(TRAVEL_ETAG_KEY) : null;
+                if (savedEtag && travelData.posts && travelData.posts.length > 0) {
+                    headers['If-None-Match'] = savedEtag;
+                }
+                const response = await fetch(`https://api.github.com/repos/${OWNER_REPO}/contents/${FILE_TRAVEL}`, {
                     method: 'GET',
-                    headers: {
-                        'Accept': 'application/vnd.github.v3+json',
-                        'Authorization': `Bearer ${GITHUB_TOKEN}`
-                    }
+                    headers
                 });
+                if (response.status === 304) {
+                    setSyncStatus('synced', '已同步');
+                    return false;
+                }
                 if (response.status === 404) {
                     const hadPosts = (travelData.posts || []).length > 0;
                     travelData = { posts: [] };
+                    setSyncStatus('synced', '已同步');
                     return hadPosts;
                 }
-                if (!response.ok) return false;
+                if (!response.ok) {
+                    setSyncStatus('cache', '缓存');
+                    return false;
+                }
 
+                const newEtag = response.headers.get('ETag');
                 const result = await response.json();
                 const contentStr = decodeURIComponent(escape(atob(result.content.replace(/\s/g, ''))));
                 const nextData = JSON.parse(contentStr || '{"posts":[]}');
@@ -3077,9 +3546,13 @@
                 travelSha = result.sha;
                 try {
                     localStorage.setItem(TRAVEL_CACHE_KEY, nextJson);
+                    if (newEtag) localStorage.setItem(TRAVEL_ETAG_KEY, newEtag);
+                    if (Array.isArray(nextData.wishlist)) localStorage.setItem(WISHLIST_CACHE_KEY, JSON.stringify(nextData.wishlist));
                 } catch (e) {}
+                setSyncStatus('synced', '已同步');
                 return nextJson !== prevJson;
             } catch (error) {
+                setSyncStatus('cache', '离线');
                 return false;
             }
         }
@@ -3219,10 +3692,12 @@
                     const thumbBase64 = await generateThumbnailBase64(imgItem.dataUrl);
                     const uploadedThumbUrl = await uploadMediaToGithubWithProgress(thumbBase64, 'jpg', 'travel', `thumb_${i}`);
 
+                    progressTitle.innerText = `🗜️ 智能压缩第 ${i + 1}/${total} 张高清原图...`;
+                    const compressedOriginB64 = await compressOriginalBase64(imgItem.dataUrl, 1600, 0.82);
                     progressTitle.innerText = `🚀 上传第 ${i + 1}/${total} 张高清原图...`;
                     document.getElementById('progressBar').style.width = '0%';
                     document.getElementById('progressText').innerText = '0%';
-                    const uploadedImageUrl = await uploadMediaToGithubWithProgress(imgItem.base64, imgItem.ext, 'travel', `origin_${i}`);
+                    const uploadedImageUrl = await uploadMediaToGithubWithProgress(compressedOriginB64, 'jpg', 'travel', `origin_${i}`);
                     if (!uploadedImageUrl) throw new Error("Upload URL is empty");
 
                     uploadedImages.push({ url: uploadedImageUrl, thumbUrl: uploadedThumbUrl });
@@ -3342,6 +3817,7 @@
             refreshMapPolygonStyles();
             renderGeoLabels();
             renderRouteLines();
+            renderWishlistPins();
             renderApplePhotoMarkers();
             if (!document.getElementById('wallView').classList.contains('hidden')) {
                 renderProvinceFilterTabs();
@@ -3351,12 +3827,17 @@
 
         function startPolling() {
             if (pollInterval) clearInterval(pollInterval);
-            pollInterval = setInterval(async () => {
+            const runSync = async () => {
+                if (document.hidden) return;
                 if (await fetchTravelData()) {
-                    await loadVisitedProvincesCityGeo();
+                    scheduleIdle(() => loadVisitedProvincesCityGeo(), 250);
                     refreshAllViews();
                 }
-            }, 60000);
+            };
+            pollInterval = setInterval(runSync, 90000);
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) runSync();
+            });
         }
 
         // =========================================================================
@@ -3487,6 +3968,7 @@
             allTrips: [],
             trips: [],
             yearFilter: 'ALL',
+            tripType: 'all',
             cameraMode: 'follow', // 'follow' 镜头跟随 | 'overview' 全国总览
             index: -1,
             speed: 1,
@@ -3548,11 +4030,15 @@
                 t.coverThumb = imgs[0] ? (imgs[0].thumbUrl || imgs[0].url) : '';
                 t.coverFull = imgs[0] ? (imgs[0].url || imgs[0].thumbUrl) : '';
                 t.story = matched ? (matched.description || '在这里留下了美好的足迹 ✨') : '在这里留下了美好的足迹 ✨';
+                t.notes = matched && matched.notes ? matched.notes : null;
             });
 
-            const filtered = yearFilter === 'ALL'
+            const typeMode = replayState.tripType || 'all';
+            let filtered = yearFilter === 'ALL'
                 ? allChrono
                 : allChrono.filter(t => (t.dateStr || '').startsWith(yearFilter));
+            if (typeMode === 'meet') filtered = filtered.filter(t => t.hengKm > 0 && t.qinKm > 0);
+            else if (typeMode === 'visit') filtered = filtered.filter(t => (t.hengKm === 0) !== (t.qinKm === 0));
             const tripsToPlay = filtered.length > 0 ? filtered : allChrono;
             const actualYear = filtered.length > 0 ? yearFilter : 'ALL';
 
@@ -3562,6 +4048,7 @@
                 allTrips: allChrono,
                 trips: tripsToPlay,
                 yearFilter: actualYear,
+                tripType: typeMode,
                 cameraMode: replayState.cameraMode || 'follow',
                 index: -1,
                 speed: replayState.speed || 1,
@@ -3603,6 +4090,12 @@
                 fitChinaBoundsOnMobile(true);
             }
 
+            const typeLabels = { all: '全部行程', meet: '异地汇合', visit: '单方奔赴' };
+            const tBtn = document.getElementById('replayTypeBtn');
+            if (tBtn) tBtn.innerText = typeLabels[typeMode] || '全部行程';
+            if (typeof ThumbCacheDB !== 'undefined' && ThumbCacheDB.resolveUrl) {
+                tripsToPlay.forEach(t => { if (t.coverThumb) ThumbCacheDB.resolveUrl(t.coverThumb); });
+            }
             showToast(actualYear === 'ALL' ? "🎬 开始双向奔赴时光回放！" : `🎬 开始回放 ${actualYear} 年足迹！`);
             playReplayStep(0);
         }
@@ -3645,6 +4138,14 @@
             replayState.paused = true;
             document.getElementById('replayPauseBtn').innerText = '▶';
             playReplayStep(idx);
+        }
+
+        function cycleReplayTripType() {
+            if (!replayState.active) return;
+            const order = ['all', 'meet', 'visit'];
+            const next = order[(order.indexOf(replayState.tripType || 'all') + 1) % order.length];
+            replayState.tripType = next;
+            startFootprintReplay(replayState.yearFilter);
         }
 
         function toggleReplayCameraMode() {
@@ -3834,6 +4335,18 @@
             document.getElementById('replayCityTitle').innerText = trip.city;
             document.getElementById('replayDateText').innerText = trip.dateStr;
             document.getElementById('replayStoryText').innerText = trip.story;
+            const notesBox = document.getElementById('replayNotesPreview');
+            if (notesBox) {
+                const hN = trip.notes && (trip.notes.heng || '').trim();
+                const qN = trip.notes && (trip.notes.qin || '').trim();
+                if (hN || qN) {
+                    notesBox.innerHTML = (hN ? `<div class="text-[10px] bg-sky-50 text-sky-700 px-2 py-0.5 rounded-lg truncate"><span class="font-bold">👦 哼哼：</span>${escapeHtml(hN)}</div>` : '')
+                        + (qN ? `<div class="text-[10px] bg-rose-50 text-rose-600 px-2 py-0.5 rounded-lg truncate"><span class="font-bold">👧 亲亲：</span>${escapeHtml(qN)}</div>` : '');
+                    notesBox.classList.remove('hidden');
+                } else {
+                    notesBox.classList.add('hidden');
+                }
+            }
             document.getElementById('replayTripDelta').innerHTML = `
                 <span class="text-sky-600">永安 +${trip.hengKm.toLocaleString()}km</span>
                 <span class="text-gray-300">·</span>
@@ -4536,6 +5049,8 @@
             }
         }
 
+        let swipeStartX = 0, swipeStartY = 0, lastTapTime = 0;
+
         function handlePointerDown(e) {
             e.preventDefault();
             panning = true;
@@ -4546,8 +5061,21 @@
             } else {
                 const clientX = e.touches ? e.touches[0].clientX : e.clientX;
                 const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                swipeStartX = clientX;
+                swipeStartY = clientY;
                 startX = clientX - pointX;
                 startY = clientY - pointY;
+
+                const now = Date.now();
+                if (now - lastTapTime < 280) {
+                    scale = scale > 1.2 ? 1 : 2.2;
+                    pointX = 0;
+                    pointY = 0;
+                    setTransform();
+                    lastTapTime = 0;
+                } else {
+                    lastTapTime = now;
+                }
             }
         }
 
@@ -4575,6 +5103,18 @@
 
         function handlePointerUp(e) {
             e.preventDefault();
+            if (panning && scale <= 1.05 && viewerImages.length > 1) {
+                const endX = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientX : e.clientX;
+                const endY = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientY : e.clientY;
+                if (typeof endX === 'number' && typeof endY === 'number') {
+                    const dx = endX - swipeStartX;
+                    const dy = endY - swipeStartY;
+                    if (Math.abs(dx) > 55 && Math.abs(dy) < 50) {
+                        if (dx < 0) viewerNextImage();
+                        else viewerPrevImage();
+                    }
+                }
+            }
             panning = false;
         }
 

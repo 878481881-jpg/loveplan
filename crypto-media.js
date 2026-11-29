@@ -450,19 +450,12 @@
     }
 
     function mountFloatingShieldButton() {
-        if (!document.body || document.getElementById('lpFloatingShieldBtn')) return;
-        const btn = document.createElement('button');
-        btn.id = 'lpFloatingShieldBtn';
-        btn.type = 'button';
-        btn.onclick = openEncryptionModal;
-        btn.className = 'fixed bottom-2.5 right-3 z-40 bg-white/95 hover:bg-rose-50 text-rose-500 text-[11px] font-bold px-2.5 py-1 rounded-full shadow-sm border border-rose-200 flex items-center gap-1 active:scale-95 transition-all';
-        btn.innerHTML = '<span>🔐</span><span>图片乱码盾</span>';
-        document.body.appendChild(btn);
+        // 已进入全站只读纪念封存模式，停用云端加密写入入口按钮
+        return;
     }
 
     function initDomObserver() {
         scanDocumentMedia(document);
-        mountFloatingShieldButton();
         const observer = new MutationObserver(mutations => {
             for (const m of mutations) {
                 if (m.type === 'attributes' && m.attributeName === 'src') {
@@ -552,6 +545,9 @@
      * 一键扫描并加密 GitHub 云端仓库中所有存量图片与音频文件为 LPENCv02 乱码文本 + .dat 后缀
      */
     async function encryptAllCloudMedia(onProgress, disguiseAsDat = true) {
+        if (window.LOVEPLAN_MEMORIAL_MODE) {
+            throw new Error('已进入只读纪念封存模式，禁止修改云端文件');
+        }
         const token = localStorage.getItem('loveGacha_githubToken');
         if (!token) throw new Error('未检测到 GitHub Token，请先在首页连接云端');
 
