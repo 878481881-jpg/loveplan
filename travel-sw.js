@@ -1,9 +1,9 @@
 // LovePlan travel-fast PWA 离线壳 Service Worker (v2 - 本地零外链极速版)
-const CACHE_SHELL = 'loveplan-travel-shell-v4';
-const CACHE_STATIC = 'loveplan-travel-static-v4';
+const CACHE_SHELL = 'loveplan-travel-shell-v5';
+const CACHE_STATIC = 'loveplan-travel-static-v5';
 
 const SHELL_ASSETS = [
-    './travel-fast.html',
+    './travel.html',
     './travel-fast.css',
     './crypto-media.js',
     './manifest.json',
