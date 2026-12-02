@@ -22,6 +22,90 @@
 
     const blobUrlCache = new Map();
     const inflightPromises = new Map();
+    const CRYPTO_IDB_NAME = 'LovePlanCryptoCache_v1';
+    const CRYPTO_IDB_STORE = 'blobs';
+    const CRYPTO_IDB_MAX = 180;
+    let cryptoIdbPromise = null;
+
+    function openCryptoIdb() {
+        if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+        if (cryptoIdbPromise) return cryptoIdbPromise;
+        cryptoIdbPromise = new Promise((resolve) => {
+            try {
+                const req = indexedDB.open(CRYPTO_IDB_NAME, 1);
+                req.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(CRYPTO_IDB_STORE)) {
+                        const store = db.createObjectStore(CRYPTO_IDB_STORE, { keyPath: 'url' });
+                        store.createIndex('updatedAt', 'updatedAt', { unique: false });
+                    }
+                };
+                req.onsuccess = (e) => resolve(e.target.result);
+                req.onerror = () => resolve(null);
+            } catch (e) {
+                resolve(null);
+            }
+        });
+        return cryptoIdbPromise;
+    }
+
+    async function readBlobFromIdb(url) {
+        try {
+            const db = await openCryptoIdb();
+            if (!db) return null;
+            return await new Promise((resolve) => {
+                const tx = db.transaction(CRYPTO_IDB_STORE, 'readonly');
+                const req = tx.objectStore(CRYPTO_IDB_STORE).get(url);
+                req.onsuccess = () => resolve(req.result && req.result.blob ? req.result.blob : null);
+                req.onerror = () => resolve(null);
+            });
+        } catch (e) {
+            return null;
+        }
+    }
+
+    async function writeBlobToIdb(url, blob) {
+        try {
+            const db = await openCryptoIdb();
+            if (!db || !blob) return;
+            await new Promise((resolve) => {
+                const tx = db.transaction(CRYPTO_IDB_STORE, 'readwrite');
+                const store = tx.objectStore(CRYPTO_IDB_STORE);
+                store.put({ url, blob, updatedAt: Date.now() });
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => resolve();
+            });
+            // 轻量 LRU 清理：超过上限时删除最旧条目
+            const tx2 = db.transaction(CRYPTO_IDB_STORE, 'readwrite');
+            const store2 = tx2.objectStore(CRYPTO_IDB_STORE);
+            const countReq = store2.count();
+            countReq.onsuccess = () => {
+                const total = countReq.result || 0;
+                if (total <= CRYPTO_IDB_MAX) return;
+                let toDelete = total - CRYPTO_IDB_MAX;
+                const idx = store2.index('updatedAt');
+                idx.openCursor().onsuccess = (ev) => {
+                    const cursor = ev.target.result;
+                    if (cursor && toDelete > 0) {
+                        cursor.delete();
+                        toDelete--;
+                        cursor.continue();
+                    }
+                };
+            };
+        } catch (e) {}
+    }
+
+    function clearBlobUrlCache() {
+        blobUrlCache.forEach((bUrl) => {
+            try {
+                if (typeof bUrl === 'string' && bUrl.startsWith('blob:')) {
+                    URL.revokeObjectURL(bUrl);
+                }
+            } catch (e) {}
+        });
+        blobUrlCache.clear();
+    }
 
     // 1x1 透明占位 GIF，避免加密文件被浏览器当作损坏图片闪烁报错
     const TRANSPARENT_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -289,7 +373,7 @@
     }
 
     function toDatPath(pathStr) {
-        return pathStr.replace(/\.(jpg|jpeg|png|gif|webp|heic|m4a|mp3|wav|webm|ogg)$/i, '.dat');
+        return pathStr.replace(/\.(jpg|jpeg|png|gif|webp|heic|mp4|mov|m4a|mp3|wav|webm|ogg)$/i, '.dat');
     }
 
     async function fetchRepoPathBytes(repoPath, token) {
@@ -324,6 +408,14 @@
         if (inflightPromises.has(url)) return inflightPromises.get(url);
 
         const promise = (async () => {
+            const cachedIdbBlob = await readBlobFromIdb(url);
+            if (cachedIdbBlob) {
+                const cachedUrl = URL.createObjectURL(cachedIdbBlob);
+                blobUrlCache.set(url, cachedUrl);
+                inflightPromises.delete(url);
+                return cachedUrl;
+            }
+
             const token = localStorage.getItem('loveGacha_githubToken');
             const repoPath = extractRepoPath(url);
             let rawBytes = null;
@@ -355,6 +447,7 @@
             const decryptedBytes = decryptBytes(rawBytes);
             const mimeType = detectMimeType(decryptedBytes, repoPath || url);
             const blob = new Blob([decryptedBytes], { type: mimeType });
+            writeBlobToIdb(url, blob);
             const blobUrl = URL.createObjectURL(blob);
 
             blobUrlCache.set(url, blobUrl);
@@ -376,17 +469,26 @@
         }
     }
 
+    function isPlaceholderSrc(src) {
+        return src === TRANSPARENT_PIXEL;
+    }
+
     function bindEncryptedSrc(el, rawUrl) {
         if (!el || !rawUrl) return;
         if (!isProtectedMediaUrl(rawUrl)) {
+            delete el.dataset.lpLoading;
             applyNativeSrc(el, rawUrl);
             return;
         }
         if (blobUrlCache.has(rawUrl)) {
-            applyNativeSrc(el, blobUrlCache.get(rawUrl));
+            delete el.dataset.lpLoading;
+            const cached = blobUrlCache.get(rawUrl);
+            applyNativeSrc(el, cached);
+            try { el.dispatchEvent(new CustomEvent('lp-media-ready', { detail: { rawUrl, blobUrl: cached } })); } catch (e) {}
             return;
         }
         el.dataset.targetEncryptedSrc = rawUrl;
+        el.dataset.lpLoading = '1';
         if (el instanceof HTMLImageElement) {
             const currentAttr = el.getAttribute('src');
             if (!currentAttr || !currentAttr.startsWith('blob:')) {
@@ -395,7 +497,12 @@
         }
         resolveMediaUrl(rawUrl).then(blobUrl => {
             if (el.dataset.targetEncryptedSrc === rawUrl && blobUrl) {
+                delete el.dataset.lpLoading;
                 applyNativeSrc(el, blobUrl);
+                if (el.tagName && el.tagName.toUpperCase() === 'SOURCE' && el.parentElement && typeof el.parentElement.load === 'function') {
+                    try { el.parentElement.load(); } catch (e) {}
+                }
+                try { el.dispatchEvent(new CustomEvent('lp-media-ready', { detail: { rawUrl, blobUrl } })); } catch (e) {}
             }
         });
     }
@@ -437,7 +544,7 @@
     function processMediaElement(el) {
         if (!el || !el.tagName) return;
         const tag = el.tagName.toUpperCase();
-        if (tag !== 'IMG' && tag !== 'AUDIO' && tag !== 'VIDEO') return;
+        if (tag !== 'IMG' && tag !== 'AUDIO' && tag !== 'VIDEO' && tag !== 'SOURCE') return;
         const attrSrc = el.getAttribute('src');
         if (attrSrc && isProtectedMediaUrl(attrSrc)) {
             bindEncryptedSrc(el, attrSrc);
@@ -446,10 +553,15 @@
 
     function scanDocumentMedia(root = document) {
         if (!root || !root.querySelectorAll) return;
-        root.querySelectorAll('img[src], audio[src], video[src]').forEach(processMediaElement);
+        root.querySelectorAll('img[src], audio[src], video[src], source[src]').forEach(processMediaElement);
     }
 
     function mountFloatingShieldButton() {
+        // 默认不在子页挂载遮挡 UI 的悬浮按钮，仅在 URL 明确携带 ?shield=1 时显示，其余由首页设置弹窗入口触发
+        try {
+            const params = new URLSearchParams(window.location.search || '');
+            if (params.get('shield') !== '1') return;
+        } catch (e) { return; }
         if (!document.body || document.getElementById('lpFloatingShieldBtn')) return;
         const btn = document.createElement('button');
         btn.id = 'lpFloatingShieldBtn';
@@ -494,7 +606,7 @@
     }
 
     function disguiseMediaFilename(urlStr) {
-        return urlStr.replace(/\.(jpg|jpeg|png|gif|webp|heic|m4a|mp3|wav|webm|ogg)(\?|$)/i, '.dat$2');
+        return urlStr.replace(/\.(jpg|jpeg|png|gif|webp|heic|mp4|mov|m4a|mp3|wav|webm|ogg)(\?|$)/i, '.dat$2');
     }
 
     window.fetch = async function (input, init) {
@@ -702,7 +814,7 @@
                     if (!jRes.ok) continue;
                     const jMeta = await jRes.json();
                     const oldText = decodeURIComponent(escape(window.atob(jMeta.content.replace(/\s/g, ''))));
-                    const newText = oldText.replace(/(photowall|travel|firsttimes|picture|voice)\/([^"'\s]+?)\.(jpg|jpeg|png|gif|webp|heic|m4a|mp3|wav|webm|ogg)/gi, '$1/$2.dat');
+                    const newText = oldText.replace(/(photowall|travel|firsttimes|picture|voice)\/([^"'\s]+?)\.(jpg|jpeg|png|gif|webp|heic|mp4|mov|m4a|mp3|wav|webm|ogg)/gi, '$1/$2.dat');
                     if (newText !== oldText) {
                         const newB64 = window.btoa(unescape(encodeURIComponent(newText)));
                         await origFetch.call(window, `https://api.github.com/repos/${OWNER_REPO}/contents/${jf}`, {
@@ -724,7 +836,7 @@
         }
 
         localStorage.setItem('lovePlan_cloudMediaEncrypted', 'true');
-        blobUrlCache.clear();
+        clearBlobUrlCache();
         scanDocumentMedia(document);
         return {
             total: allFiles.length,
@@ -804,6 +916,7 @@
         encryptBase64,
         detectMimeType,
         resolveMediaUrl,
+        isPlaceholderSrc,
         isProtectedMediaUrl,
         scanDocumentMedia,
         encryptAllCloudMedia,

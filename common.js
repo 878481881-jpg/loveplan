@@ -1,0 +1,508 @@
+/**
+ * LovePlan 全站公共底座 (common.js)
+ * 提供：防闪烁柔和夜间模式、HTML转义、本地日期/相对时间、UTF-8 Base64、
+ *      iOS兼容复制、防连点Toast、图片压缩、GitHub Contents API (409重试) 及全站积分经济引擎。
+ */
+(function (global) {
+    'use strict';
+
+    const REPO_OWNER = '878481881-jpg';
+    const REPO_NAME = 'loveplan';
+    const TOKEN_KEY = 'loveGacha_githubToken';
+    const IDENTITY_KEY = 'loveGacha_myIdentity';
+    const THEME_KEY = 'loveGacha_themeMode';
+
+    const toastTimers = typeof WeakMap !== 'undefined' ? new WeakMap() : new Map();
+
+    // ================= 1. 主题模式（柔和夜间模式） =================
+    function getThemeMode() {
+        try {
+            const m = localStorage.getItem(THEME_KEY);
+            if (m === 'light' || m === 'dark' || m === 'auto') return m;
+        } catch (e) {}
+        return 'auto';
+    }
+
+    function isNightNow(mode) {
+        const m = mode || getThemeMode();
+        if (m === 'dark') return true;
+        if (m === 'light') return false;
+        const h = new Date().getHours();
+        return h >= 20 || h < 6;
+    }
+
+    function applyTheme(mode) {
+        const m = mode || getThemeMode();
+        const night = isNightNow(m);
+        if (typeof document !== 'undefined' && document.documentElement) {
+            document.documentElement.classList.toggle('night-mode', night);
+            const meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', night ? '#161124' : '#fdf2f8');
+        }
+        return night;
+    }
+
+    function setThemeMode(mode) {
+        const valid = (mode === 'light' || mode === 'dark' || mode === 'auto') ? mode : 'auto';
+        try { localStorage.setItem(THEME_KEY, valid); } catch (e) {}
+        return applyTheme(valid);
+    }
+
+    function cycleThemeMode() {
+        const cur = getThemeMode();
+        const next = cur === 'auto' ? 'dark' : (cur === 'dark' ? 'light' : 'auto');
+        setThemeMode(next);
+        return next;
+    }
+
+    if (typeof document !== 'undefined') {
+        applyTheme();
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) applyTheme();
+        });
+        setInterval(() => applyTheme(), 60000);
+    }
+
+    // ================= 2. 安全转义与日期时间 =================
+    function escapeHtml(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function escapeAttr(str) {
+        return escapeHtml(str).replace(/`/g, '&#96;');
+    }
+
+    function getLocalDateStr(d) {
+        const dt = d instanceof Date ? d : new Date();
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        const day = String(dt.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    }
+
+    function getLocalDateTimeStr(d) {
+        const dt = d instanceof Date ? d : new Date();
+        const hh = String(dt.getHours()).padStart(2, '0');
+        const mm = String(dt.getMinutes()).padStart(2, '0');
+        const ss = String(dt.getSeconds()).padStart(2, '0');
+        return `${getLocalDateStr(dt)}T${hh}:${mm}:${ss}`;
+    }
+
+    function parseLocalYMD(ymdStr) {
+        if (!ymdStr || typeof ymdStr !== 'string') return null;
+        const m = ymdStr.trim().match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+        if (!m) {
+            const parsed = new Date(ymdStr);
+            return isNaN(parsed.getTime()) ? null : parsed;
+        }
+        return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0, 0);
+    }
+
+    function formatRelativeTime(ts) {
+        if (!ts) return '刚刚';
+        const t = typeof ts === 'number' ? ts : new Date(ts).getTime();
+        if (isNaN(t)) return String(ts);
+        const now = Date.now();
+        const diffMs = now - t;
+        const d = new Date(t);
+        const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        if (diffMs < 60000 && diffMs >= -10000) return '刚刚';
+        if (diffMs < 3600000 && diffMs >= 0) return `${Math.floor(diffMs / 60000)}分钟前`;
+
+        const todayStr = getLocalDateStr(new Date(now));
+        const targetStr = getLocalDateStr(d);
+        if (todayStr === targetStr) return `今天 ${hhmm}`;
+
+        const yesterday = new Date(now);
+        yesterday.setDate(yesterday.getDate() - 1);
+        if (getLocalDateStr(yesterday) === targetStr) return `昨天 ${hhmm}`;
+
+        return `${d.getMonth() + 1}月${d.getDate()}日 ${hhmm}`;
+    }
+
+    // ================= 3. UTF-8 Base64 与工具 =================
+    function utf8ToB64(str) {
+        const bytes = new TextEncoder().encode(String(str));
+        let binary = '';
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        if (typeof btoa === 'function') return btoa(binary);
+        return Buffer.from(bytes).toString('base64');
+    }
+
+    function b64ToUtf8(b64) {
+        const clean = String(b64 || '').replace(/\s+/g, '');
+        if (!clean) return '';
+        let binary;
+        if (typeof atob === 'function') {
+            binary = atob(clean);
+        } else {
+            binary = Buffer.from(clean, 'base64').toString('binary');
+        }
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+        return new TextDecoder().decode(bytes);
+    }
+
+    async function copyText(text) {
+        const str = String(text ?? '');
+        if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+            try {
+                await navigator.clipboard.writeText(str);
+                return true;
+            } catch (e) {}
+        }
+        if (typeof document === 'undefined') return false;
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = str;
+            ta.setAttribute('readonly', '');
+            ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;user-select:text;-webkit-user-select:text;font-size:16px;';
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            ta.setSelectionRange(0, str.length);
+            const ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+            return !!ok;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function showToast(elOrId, msg, duration = 2600) {
+        if (typeof document === 'undefined') return;
+        const el = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
+        if (!el) return;
+        const prevTimer = toastTimers.get(el);
+        if (prevTimer) clearTimeout(prevTimer);
+
+        el.innerText = msg;
+        el.classList.remove('hidden', 'toast-animate', 'lp-toast-animate');
+        void el.offsetWidth;
+        el.classList.add('toast-animate');
+        const timer = setTimeout(() => {
+            el.classList.add('hidden');
+            el.classList.remove('toast-animate', 'lp-toast-animate');
+            toastTimers.delete(el);
+        }, duration);
+        toastTimers.set(el, timer);
+    }
+
+    function compressImageFile(file, { maxDim = 1600, quality = 0.84, mime = 'image/jpeg' } = {}) {
+        return new Promise((resolve, reject) => {
+            if (!file) return reject(new Error('No file'));
+            const objUrl = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = () => {
+                try {
+                    let w = img.naturalWidth || img.width || maxDim;
+                    let h = img.naturalHeight || img.height || maxDim;
+                    if (w > maxDim || h > maxDim) {
+                        if (w >= h) {
+                            h = Math.round((h * maxDim) / w);
+                            w = maxDim;
+                        } else {
+                            w = Math.round((w * maxDim) / h);
+                            h = maxDim;
+                        }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.max(1, w);
+                    canvas.height = Math.max(1, h);
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    const dataUrl = canvas.toDataURL(mime, quality);
+                    const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+                    canvas.toBlob((blob) => {
+                        URL.revokeObjectURL(objUrl);
+                        resolve({ blob, dataUrl, base64, width: canvas.width, height: canvas.height });
+                    }, mime, quality);
+                } catch (err) {
+                    URL.revokeObjectURL(objUrl);
+                    reject(err);
+                }
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(objUrl);
+                reject(new Error('图片加载失败'));
+            };
+            img.src = objUrl;
+        });
+    }
+
+    function initStandaloneLinks() {
+        if (typeof window === 'undefined' || typeof document === 'undefined') return;
+        const isStandalone = window.navigator.standalone === true ||
+            (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+        if (!isStandalone) return;
+        document.addEventListener('click', (e) => {
+            const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+            if (!a) return;
+            const href = a.getAttribute('href');
+            if (!href || href.startsWith('http') || href.startsWith('#') || href.startsWith('mailto:') || a.target === '_blank') return;
+            e.preventDefault();
+            window.location.href = href;
+        });
+    }
+
+    // ================= 4. 身份与 GitHub Contents API =================
+    function getToken() {
+        try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; }
+    }
+
+    function getIdentity() {
+        try { return localStorage.getItem(IDENTITY_KEY) || ''; } catch (e) { return ''; }
+    }
+
+    function getPartner(identity) {
+        const id = identity || getIdentity();
+        return id === '哼哼' ? '亲亲' : '哼哼';
+    }
+
+    function requireAuth(redirectUrl = 'index.html') {
+        const token = getToken();
+        const id = getIdentity();
+        if (!token || (id !== '哼哼' && id !== '亲亲')) {
+            if (typeof window !== 'undefined') window.location.href = redirectUrl;
+            return false;
+        }
+        return true;
+    }
+
+    function buildContentsUrl(path, withBust = true) {
+        const cleanPath = String(path).replace(/^\/+/, '');
+        const base = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${cleanPath}`;
+        return withBust ? `${base}?t=${Date.now()}` : base;
+    }
+
+    async function fetchJson(path, { token, etag, cacheBust = true } = {}) {
+        const tk = token || getToken();
+        if (!tk) return { ok: false, authError: true, status: 401, data: null, sha: null };
+        const headers = {
+            'Authorization': `Bearer ${tk}`,
+            'Accept': 'application/vnd.github.v3+json'
+        };
+        if (etag) {
+            headers['If-None-Match'] = etag;
+        }
+        try {
+            const url = buildContentsUrl(path, cacheBust && !etag);
+            const res = await fetch(url, { headers, cache: 'no-store' });
+            if (res.status === 304) {
+                return { ok: true, notModified: true, status: 304, etag: res.headers.get('ETag') || etag };
+            }
+            if (res.status === 404) {
+                return { ok: true, notFound: true, status: 404, data: null, sha: null };
+            }
+            if (res.status === 401 || res.status === 403) {
+                return { ok: false, authError: true, status: res.status, data: null, sha: null };
+            }
+            if (!res.ok) {
+                return { ok: false, status: res.status, data: null, sha: null };
+            }
+            const json = await res.json();
+            const parsed = JSON.parse(b64ToUtf8(json.content || ''));
+            return {
+                ok: true,
+                status: res.status,
+                data: parsed,
+                sha: json.sha || null,
+                etag: res.headers.get('ETag') || null
+            };
+        } catch (err) {
+            return { ok: false, error: err, status: 0, data: null, sha: null };
+        }
+    }
+
+    async function putJson(path, dataObj, sha, message, { token } = {}) {
+        const tk = token || getToken();
+        if (!tk) return { ok: false, authError: true, status: 401 };
+        try {
+            const payload = Array.isArray(dataObj)
+                ? dataObj
+                : Object.assign({}, dataObj);
+            if (!Array.isArray(payload) && Object.prototype.hasOwnProperty.call(payload, 'sha')) {
+                delete payload.sha;
+            }
+            const body = {
+                message: message || `Update ${path}`,
+                content: utf8ToB64(JSON.stringify(payload, null, 2))
+            };
+            if (sha) body.sha = sha;
+            const res = await fetch(buildContentsUrl(path, false), {
+                method: 'PUT',
+                headers: {
+                    'Authorization': `Bearer ${tk}`,
+                    'Accept': 'application/vnd.github.v3+json',
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(body)
+            });
+            if (res.status === 401 || res.status === 403) {
+                return { ok: false, authError: true, status: res.status };
+            }
+            if (res.status === 409 || res.status === 422) {
+                return { ok: false, conflict: true, status: res.status };
+            }
+            if (!res.ok) {
+                return { ok: false, status: res.status };
+            }
+            const resJson = await res.json();
+            return {
+                ok: true,
+                status: res.status,
+                sha: resJson.content ? resJson.content.sha : null,
+                data: payload
+            };
+        } catch (err) {
+            return { ok: false, error: err, status: 0 };
+        }
+    }
+
+    async function mutateJson(path, mutatorFn, { token, message, defaultValue = {}, maxRetries = 2 } = {}) {
+        const tk = token || getToken();
+        for (let attempt = 0; attempt <= maxRetries; attempt++) {
+            const fetched = await fetchJson(path, { token: tk, cacheBust: true });
+            if (!fetched.ok) {
+                return { ok: false, authError: fetched.authError, status: fetched.status };
+            }
+            const baseObj = fetched.notFound || !fetched.data
+                ? JSON.parse(JSON.stringify(defaultValue))
+                : fetched.data;
+            const draft = JSON.parse(JSON.stringify(baseObj));
+            const res = await mutatorFn(draft, fetched.sha);
+            if (res === false || (res && res.abort)) {
+                return { ok: false, aborted: true, reason: res && res.reason, data: baseObj, sha: fetched.sha };
+            }
+            const finalData = (res && typeof res === 'object' && !res.abort && res.__useReturnData)
+                ? res.data
+                : (res && typeof res === 'object' && res !== draft && !Array.isArray(res) && !res.abort ? res : draft);
+
+            const saved = await putJson(path, finalData, fetched.sha, message || `Update ${path}`, { token: tk });
+            if (saved.ok) {
+                return { ok: true, data: finalData, sha: saved.sha };
+            }
+            if (saved.conflict && attempt < maxRetries) {
+                await new Promise(r => setTimeout(r, 220 * (attempt + 1)));
+                continue;
+            }
+            return { ok: false, conflict: saved.conflict, authError: saved.authError, status: saved.status };
+        }
+        return { ok: false, conflict: true };
+    }
+
+    // ================= 5. 全站统一积分经济引擎 =================
+    function getWalletFile(identity) {
+        return identity === '哼哼' ? 'data/hck.json' : 'data/qck.json';
+    }
+
+    async function awardPoints(identity, delta, reason, { dedupeKey, token } = {}) {
+        if (!identity || (identity !== '哼哼' && identity !== '亲亲')) {
+            return { ok: false, aborted: true, reason: 'invalid_identity' };
+        }
+        const numDelta = Number(delta || 0);
+        if (!numDelta) return { ok: true, skipped: true };
+
+        const walletFile = getWalletFile(identity);
+        let skippedFlag = false;
+
+        const res = await mutateJson(walletFile, (draft) => {
+            if (!draft || typeof draft !== 'object') return false;
+            if (typeof draft.points !== 'number') draft.points = Number(draft.points || 0);
+            if (!Array.isArray(draft.history)) draft.history = [];
+            if (!Array.isArray(draft.rewardKeys)) draft.rewardKeys = [];
+
+            if (dedupeKey && draft.rewardKeys.includes(dedupeKey)) {
+                skippedFlag = true;
+                return { abort: true, reason: 'duplicate_reward' };
+            }
+
+            const nextPoints = draft.points + numDelta;
+            if (numDelta < 0 && nextPoints < 0) {
+                return { abort: true, reason: 'insufficient_points' };
+            }
+            draft.points = Math.max(0, nextPoints);
+
+            draft.history.unshift({
+                id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                delta: numDelta,
+                reason: String(reason || (numDelta >= 0 ? '系统奖励' : '积分消费')),
+                time: Date.now()
+            });
+            if (draft.history.length > 80) draft.history = draft.history.slice(0, 80);
+
+            if (dedupeKey) {
+                draft.rewardKeys.unshift(dedupeKey);
+                if (draft.rewardKeys.length > 300) draft.rewardKeys = draft.rewardKeys.slice(0, 300);
+            }
+            return draft;
+        }, {
+            token,
+            defaultValue: { points: 0, inventory: {}, pendingUses: [], verifiedHistory: [], history: [], rewardKeys: [] },
+            message: `Points (${numDelta >= 0 ? '+' : ''}${numDelta}): ${reason || ''}`
+        });
+
+        if (skippedFlag) return { ok: true, skipped: true };
+        return res;
+    }
+
+    async function awardBothPoints(delta, reason, { dedupeKey, token } = {}) {
+        const k1 = dedupeKey ? `${dedupeKey}_哼哼` : undefined;
+        const k2 = dedupeKey ? `${dedupeKey}_亲亲` : undefined;
+        const r1 = await awardPoints('哼哼', delta, reason, { dedupeKey: k1, token });
+        const r2 = await awardPoints('亲亲', delta, reason, { dedupeKey: k2, token });
+        return { ok: r1.ok && r2.ok, heng: r1, qin: r2 };
+    }
+
+    global.LoveCommon = {
+        REPO_OWNER,
+        REPO_NAME,
+        REPO: `${REPO_OWNER}/${REPO_NAME}`,
+        getThemeMode,
+        isNightNow,
+        applyTheme,
+        setThemeMode,
+        cycleThemeMode,
+        escapeHtml,
+        escapeAttr,
+        getLocalDateStr,
+        getLocalDateTimeStr,
+        parseLocalYMD,
+        formatRelativeTime,
+        utf8ToB64,
+        b64ToUtf8,
+        copyText,
+        showToast,
+        compressImageFile,
+        initStandaloneLinks,
+        getToken,
+        getIdentity,
+        getPartner,
+        requireAuth,
+        fetchJson,
+        putJson,
+        mutateJson,
+        getWalletFile,
+        awardPoints,
+        awardBothPoints
+    };
+
+    if (typeof document !== 'undefined') {
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initStandaloneLinks);
+        } else {
+            initStandaloneLinks();
+        }
+    }
+})(typeof window !== 'undefined' ? window : globalThis);
