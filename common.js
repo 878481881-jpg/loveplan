@@ -1,7 +1,7 @@
 /**
  * LovePlan 全站公共底座 (common.js)
- * 提供：防闪烁柔和夜间模式、HTML转义、本地日期/相对时间、UTF-8 Base64、
- *      iOS兼容复制、防连点Toast、图片压缩、GitHub Contents API (409重试) 及全站积分经济引擎。
+ * 提供：HTML转义、本地日期/相对时间、UTF-8 Base64、iOS兼容复制、
+ *      防连点Toast、图片压缩、GitHub Contents API (409重试 + ETag缓存) 及全站积分经济引擎。
  */
 (function (global) {
     'use strict';
@@ -10,57 +10,16 @@
     const REPO_NAME = 'loveplan';
     const TOKEN_KEY = 'loveGacha_githubToken';
     const IDENTITY_KEY = 'loveGacha_myIdentity';
-    const THEME_KEY = 'loveGacha_themeMode';
+    const ETAG_CACHE_PREFIX = 'lp_etag_v1:';
 
     const toastTimers = typeof WeakMap !== 'undefined' ? new WeakMap() : new Map();
 
-    // ================= 1. 主题模式（柔和夜间模式） =================
-    function getThemeMode() {
-        try {
-            const m = localStorage.getItem(THEME_KEY);
-            if (m === 'light' || m === 'dark' || m === 'auto') return m;
-        } catch (e) {}
-        return 'auto';
-    }
-
-    function isNightNow(mode) {
-        const m = mode || getThemeMode();
-        if (m === 'dark') return true;
-        if (m === 'light') return false;
-        const h = new Date().getHours();
-        return h >= 20 || h < 6;
-    }
-
-    function applyTheme(mode) {
-        const m = mode || getThemeMode();
-        const night = isNightNow(m);
-        if (typeof document !== 'undefined' && document.documentElement) {
-            document.documentElement.classList.toggle('night-mode', night);
-            const meta = document.querySelector('meta[name="theme-color"]');
-            if (meta) meta.setAttribute('content', night ? '#161124' : '#fdf2f8');
-        }
-        return night;
-    }
-
-    function setThemeMode(mode) {
-        const valid = (mode === 'light' || mode === 'dark' || mode === 'auto') ? mode : 'auto';
-        try { localStorage.setItem(THEME_KEY, valid); } catch (e) {}
-        return applyTheme(valid);
-    }
-
-    function cycleThemeMode() {
-        const cur = getThemeMode();
-        const next = cur === 'auto' ? 'dark' : (cur === 'dark' ? 'light' : 'auto');
-        setThemeMode(next);
-        return next;
-    }
-
-    if (typeof document !== 'undefined') {
-        applyTheme();
-        document.addEventListener('visibilitychange', () => {
-            if (!document.hidden) applyTheme();
-        });
-        setInterval(() => applyTheme(), 60000);
+    // ================= 1. 启动清理（重置旧版夜间模式状态） =================
+    if (typeof document !== 'undefined' && document.documentElement) {
+        document.documentElement.classList.remove('night-mode');
+        try { localStorage.removeItem('loveGacha_themeMode'); } catch (e) {}
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', '#fdf2f8');
     }
 
     // ================= 2. 安全转义与日期时间 =================
@@ -188,9 +147,9 @@
         if (prevTimer) clearTimeout(prevTimer);
 
         el.innerText = msg;
-        el.classList.remove('hidden', 'toast-animate', 'lp-toast-animate');
+        el.classList.remove('hidden', 'opacity-0', 'toast-animate', 'lp-toast-animate');
         void el.offsetWidth;
-        el.classList.add('toast-animate');
+        el.classList.add('toast-animate', 'lp-toast-animate');
         const timer = setTimeout(() => {
             el.classList.add('hidden');
             el.classList.remove('toast-animate', 'lp-toast-animate');
@@ -275,9 +234,9 @@
         const id = getIdentity();
         if (!token || (id !== '哼哼' && id !== '亲亲')) {
             if (typeof window !== 'undefined') window.location.href = redirectUrl;
-            return false;
+            return '';
         }
-        return true;
+        return id;
     }
 
     function buildContentsUrl(path, withBust = true) {
@@ -286,21 +245,51 @@
         return withBust ? `${base}?t=${Date.now()}` : base;
     }
 
-    async function fetchJson(path, { token, etag, cacheBust = true } = {}) {
+    function readEtagCache(path) {
+        try {
+            const raw = localStorage.getItem(ETAG_CACHE_PREFIX + path);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function writeEtagCache(path, etag, sha, data) {
+        if (!etag || data === undefined) return;
+        try {
+            const serialized = JSON.stringify({ etag, sha: sha || null, data });
+            if (serialized.length <= 250000) {
+                localStorage.setItem(ETAG_CACHE_PREFIX + path, serialized);
+            }
+        } catch (e) {}
+    }
+
+    async function fetchJson(path, { token, etag, cacheBust = true, useEtagCache = false } = {}) {
         const tk = token || getToken();
         if (!tk) return { ok: false, authError: true, status: 401, data: null, sha: null };
+        const cached = useEtagCache ? readEtagCache(path) : null;
+        const reqEtag = etag || (cached && cached.etag) || null;
         const headers = {
             'Authorization': `Bearer ${tk}`,
             'Accept': 'application/vnd.github.v3+json'
         };
-        if (etag) {
-            headers['If-None-Match'] = etag;
+        if (reqEtag) {
+            headers['If-None-Match'] = reqEtag;
         }
         try {
-            const url = buildContentsUrl(path, cacheBust && !etag);
-            const res = await fetch(url, { headers, cache: 'no-store' });
+            const url = buildContentsUrl(path, !reqEtag && cacheBust);
+            const res = await fetch(url, { headers, cache: reqEtag ? 'no-cache' : 'no-store' });
             if (res.status === 304) {
-                return { ok: true, notModified: true, status: 304, etag: res.headers.get('ETag') || etag };
+                return {
+                    ok: true,
+                    notModified: true,
+                    status: 304,
+                    data: cached ? cached.data : null,
+                    sha: cached ? cached.sha : null,
+                    etag: res.headers.get('ETag') || reqEtag
+                };
             }
             if (res.status === 404) {
                 return { ok: true, notFound: true, status: 404, data: null, sha: null };
@@ -313,12 +302,17 @@
             }
             const json = await res.json();
             const parsed = JSON.parse(b64ToUtf8(json.content || ''));
+            const respEtag = res.headers.get('ETag') || null;
+            const respSha = json.sha || null;
+            if (useEtagCache && respEtag) {
+                writeEtagCache(path, respEtag, respSha, parsed);
+            }
             return {
                 ok: true,
                 status: res.status,
                 data: parsed,
-                sha: json.sha || null,
-                etag: res.headers.get('ETag') || null
+                sha: respSha,
+                etag: respEtag
             };
         } catch (err) {
             return { ok: false, error: err, status: 0, data: null, sha: null };
@@ -387,7 +381,7 @@
             }
             const finalData = (res && typeof res === 'object' && !res.abort && res.__useReturnData)
                 ? res.data
-                : (res && typeof res === 'object' && res !== draft && !Array.isArray(res) && !res.abort ? res : draft);
+                : (res && typeof res === 'object' && res !== draft && !res.abort ? res : draft);
 
             const saved = await putJson(path, finalData, fetched.sha, message || `Update ${path}`, { token: tk });
             if (saved.ok) {
@@ -469,11 +463,6 @@
         REPO_OWNER,
         REPO_NAME,
         REPO: `${REPO_OWNER}/${REPO_NAME}`,
-        getThemeMode,
-        isNightNow,
-        applyTheme,
-        setThemeMode,
-        cycleThemeMode,
         escapeHtml,
         escapeAttr,
         getLocalDateStr,
@@ -503,6 +492,11 @@
             document.addEventListener('DOMContentLoaded', initStandaloneLinks);
         } else {
             initStandaloneLinks();
+        }
+        if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && navigator.serviceWorker) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./travel-sw.js').catch(() => {});
+            });
         }
     }
 })(typeof window !== 'undefined' ? window : globalThis);

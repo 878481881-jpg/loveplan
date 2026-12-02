@@ -1,19 +1,11 @@
-// LovePlan PWA 离线壳 Service Worker (v6 - HTML Network-First + 静态资源缓存)
-const CACHE_SHELL = 'loveplan-shell-v6';
-const CACHE_STATIC = 'loveplan-static-v6';
+// LovePlan PWA 极速离线壳 Service Worker (v7 - HTML SWR + CDN/静态秒开)
+const CACHE_SHELL = 'loveplan-shell-v7';
+const CACHE_STATIC = 'loveplan-static-v7';
 
 const SHELL_ASSETS = [
     './common.css',
     './common.js',
-    './travel-fast.css',
-    './crypto-media.js',
-    './manifest.json',
-    './apple-touch-icon.png',
-    './icon-192.png',
-    './icon-512.png',
-    './assets/travel/leaflet.min.css',
-    './assets/travel/leaflet.min.js',
-    './assets/travel/china-provinces-lite.json'
+    './manifest.json'
 ];
 
 self.addEventListener('install', (event) => {
@@ -55,16 +47,21 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 2. Leaflet CDN 兜底静态资源缓存
-    if ((url.hostname === 'cdn.jsdelivr.net' || url.hostname === 'unpkg.com') && url.pathname.includes('leaflet')) {
+    // 2. 第三方静态核心脚本/样式（Tailwind CDN / jsDelivr Lunar & Leaflet / unpkg）：Stale-While-Revalidate 秒开
+    const isAllowedCdn =
+        url.hostname === 'cdn.tailwindcss.com' ||
+        url.hostname === 'cdn.jsdelivr.net' ||
+        url.hostname === 'unpkg.com';
+
+    if (isAllowedCdn) {
         event.respondWith(
             caches.open(CACHE_STATIC).then((cache) =>
                 cache.match(req).then((cached) => {
-                    if (cached) return cached;
-                    return fetch(req).then((res) => {
+                    const netFetch = fetch(req).then((res) => {
                         if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());
                         return res;
-                    });
+                    }).catch(() => cached);
+                    return cached || netFetch;
                 })
             )
         );
@@ -73,7 +70,7 @@ self.addEventListener('fetch', (event) => {
 
     if (url.origin !== self.location.origin) return;
 
-    // 3. HTML 页面与导航：Network-First（保证发版更新立刻生效，断网兜底读缓存）
+    // 3. HTML 页面与导航：Stale-While-Revalidate（本地秒开渲染，后台静默刷新最新版）
     const isHtmlRequest = req.mode === 'navigate' ||
         url.pathname.endsWith('.html') ||
         url.pathname === '/' ||
@@ -82,10 +79,13 @@ self.addEventListener('fetch', (event) => {
     if (isHtmlRequest) {
         event.respondWith(
             caches.open(CACHE_SHELL).then((cache) =>
-                fetch(req).then((res) => {
-                    if (res && res.ok) cache.put(req, res.clone());
-                    return res;
-                }).catch(() => cache.match(req))
+                cache.match(req).then((cached) => {
+                    const netFetch = fetch(req).then((res) => {
+                        if (res && res.ok) cache.put(req, res.clone());
+                        return res;
+                    }).catch(() => cached);
+                    return cached || netFetch;
+                })
             )
         );
         return;

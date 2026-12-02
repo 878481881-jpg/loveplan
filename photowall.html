@@ -22,21 +22,11 @@
             -webkit-tap-highlight-color: transparent;
             overscroll-behavior-y: none;
         }
-        html.night-mode body {
-            background-color: #161822;
-            background-image: radial-gradient(circle at 15% 15%, rgba(99, 102, 241, 0.14) 0%, transparent 45%),
-                              radial-gradient(circle at 85% 85%, rgba(244, 63, 94, 0.1) 0%, transparent 45%);
-            color: #f3f4f6;
-        }
         .glass-header {
             background: rgba(255, 249, 250, 0.9);
             backdrop-filter: blur(14px);
             -webkit-backdrop-filter: blur(14px);
             border-bottom: 1px solid rgba(251, 207, 232, 0.55);
-        }
-        html.night-mode .glass-header {
-            background: rgba(22, 24, 34, 0.88);
-            border-bottom-color: rgba(255, 255, 255, 0.08);
         }
         .filter-pill.active {
             background: linear-gradient(135deg, #f43f5e, #fb7185);
@@ -197,7 +187,7 @@
     </div>
 
     <!-- 上传 / 编辑模态框 -->
-    <div id="uploadModal" class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div id="uploadModal" class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm hidden flex items-center justify-center p-4">
         <div class="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-rose-100 overflow-hidden flex flex-col max-h-[90dvh]">
             <div class="px-5 py-3.5 bg-gradient-to-r from-rose-50 to-pink-50 border-b border-rose-100 flex items-center justify-between shrink-0">
                 <h2 id="uploadModalTitle" class="text-base font-black text-rose-600">📸 上传新回忆</h2>
@@ -264,7 +254,7 @@
     </div>
 
     <!-- 全局提示 Toast -->
-    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-[70] bg-gray-900/90 text-white text-xs font-bold px-4 py-2 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-200"></div>
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-[70] bg-gray-900/90 text-white text-xs font-bold px-4 py-2 rounded-full shadow-lg hidden pointer-events-none"></div>
 
     <script>
         const FILE_PHOTOS = 'data/Photos.json';
@@ -272,7 +262,8 @@
         const LIKES_KEY = 'loveGacha_myLikes';
         const LAST_READ_KEY = 'loveGacha_photoLastRead';
 
-        const myIdentity = LoveCommon.requireAuth('index.html');
+        if (!LoveCommon.requireAuth('index.html')) throw new Error('Auth required');
+        const myIdentity = LoveCommon.getIdentity();
         let photosData = { photos: [] };
         let currentSha = null;
         let currentEtag = null;
@@ -381,9 +372,18 @@
             const res = await LoveCommon.fetchJson(FILE_PHOTOS, {
                 token,
                 etag: isPoll ? currentEtag : null,
-                cacheBust: !isPoll
+                useEtagCache: true
             });
-            if (res.notModified) return;
+            if (res.notModified) {
+                currentEtag = res.etag || currentEtag;
+                currentSha = res.sha || currentSha;
+                if (res.data && Array.isArray(res.data.photos) && (!photosData.photos || !photosData.photos.length)) {
+                    photosData = { ...res.data, photos: res.data.photos };
+                    saveCache(photosData);
+                    renderPhotos();
+                }
+                return;
+            }
             if (res.authError) {
                 document.getElementById('subStatusText').innerText = 'GitHub 密钥失效，请回主页重设';
                 if (!isPoll) showToast('授权失效，请回主页更新密钥');
@@ -475,7 +475,7 @@
             <div class="photo-card bg-white rounded-2xl overflow-hidden shadow-sm border border-rose-100/90 flex flex-col">
                 <div class="relative aspect-[4/5] bg-rose-50/70 overflow-hidden cursor-pointer" onclick="openLightboxByIndex(${displayIdx})">
                     ${isVid ? `
-                        <video data-safe-src="${safeUrl}" muted playsinline preload="metadata" class="w-full h-full object-cover pointer-events-none"></video>
+                        <video src="${safeUrl}" data-safe-src="${safeUrl}" muted playsinline preload="metadata" class="w-full h-full object-cover pointer-events-none"></video>
                         <span class="absolute inset-0 flex items-center justify-center pointer-events-none">
                             <span class="w-10 h-10 rounded-full bg-black/50 text-white flex items-center justify-center text-sm backdrop-blur-sm">▶</span>
                         </span>
