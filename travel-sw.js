@@ -1,6 +1,6 @@
-// LovePlan PWA 极速离线壳 Service Worker (v7 - HTML SWR + CDN/静态秒开)
-const CACHE_SHELL = 'loveplan-shell-v7';
-const CACHE_STATIC = 'loveplan-static-v7';
+// LovePlan PWA 极速离线壳 Service Worker (v8 - HTML SWR + CDN/静态秒开)
+const CACHE_SHELL = 'loveplan-shell-v8';
+const CACHE_STATIC = 'loveplan-static-v8';
 
 const SHELL_ASSETS = [
     './common.css',
@@ -41,7 +41,6 @@ self.addEventListener('fetch', (event) => {
         url.hostname === 'api.github.com' ||
         url.pathname.endsWith('.dat') ||
         url.pathname.includes('/data/') ||
-        url.pathname.endsWith('/gxgg.json') ||
         url.pathname.endsWith('/cities.json')
     ) {
         return;

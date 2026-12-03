@@ -33,8 +33,10 @@
         .progress-bar { transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1); }
         @keyframes float-heart { 0% { opacity: 1; transform: translateY(0) scale(1); } 100% { opacity: 0; transform: translateY(-60px) scale(1.5) rotate(15deg); } }
         .animate-heart { animation: float-heart 1s ease-out forwards; }
+        @keyframes sleep-breathe { 0%, 100% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-2.5px) scale(1.015, 1.03); } }
+        .animate-sleep-breathe { animation: sleep-breathe 3.4s ease-in-out infinite; transform-origin: center bottom; }
         @keyframes float-zzz { 0% { opacity: 0; transform: translate(0, 0) scale(0.5); } 30% { opacity: 1; transform: translate(15px, -15px) scale(0.8); } 100% { opacity: 0; transform: translate(30px, -40px) scale(1.2); } }
-        .animate-zzz { animation: float-zzz 2.5s infinite linear; position: absolute; font-weight: bold; color: #a5b4fc; pointer-events: none; }
+        .animate-zzz { animation: float-zzz 2.5s infinite linear; position: absolute; font-weight: bold; color: #fde68a; text-shadow: 0 2px 6px rgba(251, 191, 36, 0.45); pointer-events: none; }
         @keyframes severe-glitch {
             0%, 100% { transform: translate(0); box-shadow: 0 0 0px red; }
             25% { transform: translate(-1px, 1px); box-shadow: -3px 0 10px rgba(239,68,68,0.45); }
@@ -233,10 +235,13 @@
                 </button>
             </div>
 
-            <!-- 一键照顾 -->
-            <div class="w-full mb-2.5 relative z-30">
-                <button type="button" id="btn_quick_all" onclick="doAllActions()" class="w-full py-3 bg-gradient-to-r from-teal-400 to-emerald-500 text-white font-bold rounded-2xl shadow-sm hover:shadow-md transition-all flex items-center justify-center gap-2 text-sm">
-                    ⚡ 一键照顾（喂食 · 玩耍 · 洗澡）
+            <!-- 一键照顾 + 豪华大餐 -->
+            <div class="w-full mb-2.5 relative z-30 flex gap-2">
+                <button type="button" id="btn_quick_all" onclick="doAllActions()" class="flex-1 py-3 bg-gradient-to-r from-teal-400 to-emerald-500 text-white font-bold rounded-2xl shadow-sm hover:shadow-md transition-all flex items-center justify-center gap-1.5 text-sm">
+                    ⚡ 一键照顾
+                </button>
+                <button type="button" id="btn_deluxe_feast" onclick="buyDeluxeFeast()" class="px-3.5 py-3 bg-gradient-to-r from-amber-400 to-rose-500 text-white font-bold rounded-2xl shadow-sm hover:shadow-md active:scale-95 transition-all flex items-center justify-center gap-1 text-xs shrink-0">
+                    🍰 豪华大餐 (-5分)
                 </button>
             </div>
 
@@ -740,19 +745,22 @@
                 { id: 'none', name: '地板打滚', icon: '🐾', boyName: '原木地板', boyIcon: '🏠' },
                 { id: 'cushion', name: '奶油软窝', icon: '🛏️', boyName: '软软地毯' },
                 { id: 'cloud_bed', name: '云朵摇篮', icon: '☁️', boyName: '云朵小床' },
-                { id: 'tent', name: '星空小帐', icon: '⛺', boyName: '星空帐篷' }
+                { id: 'tent', name: '星空小帐', icon: '⛺', boyName: '星空帐篷' },
+                { id: 'castle', name: '梦幻城堡窝', icon: '🏰', boyName: '太空舱小床', boyIcon: '🚀', price: 10 }
             ],
             toy: [
                 { id: 'none', name: '暂无玩具', icon: '➖' },
                 { id: 'yarn', name: '毛线球', icon: '🧶' },
                 { id: 'ducky', name: '小黄鸭', icon: '🐤' },
-                { id: 'bone_toy', name: '大骨头', icon: '🦴', boyName: '积木城堡', boyIcon: '🧱' }
+                { id: 'bone_toy', name: '大骨头', icon: '🦴', boyName: '积木城堡', boyIcon: '🧱' },
+                { id: 'carousel', name: '旋转木马', icon: '🎠', price: 8 }
             ],
             plant: [
                 { id: 'none', name: '暂无盆栽', icon: '➖' },
                 { id: 'monstera', name: '元气绿萝', icon: '🪴' },
                 { id: 'sunflower', name: '向日葵', icon: '🌻' },
-                { id: 'sakura_vase', name: '樱花瓶', icon: '🌸' }
+                { id: 'sakura_vase', name: '樱花瓶', icon: '🌸' },
+                { id: 'cherry_tree', name: '发光樱花树', icon: '🌺', price: 10 }
             ]
         };
 
@@ -782,10 +790,14 @@
                 pet.wardrobe = {
                     slots: { head: 'none', face: 'none', neck: 'none', back: 'none', hand: 'none' },
                     furniture: { nest: 'none', toy: 'none', plant: 'none' },
+                    unlockedItems: [], unlockedBgs: [], unlockedFurniture: [],
                     bg: 'default', updatedBy: '', updatedAt: 0
                 };
             } else {
                 if (!pet.wardrobe.bg) pet.wardrobe.bg = 'default';
+                if (!Array.isArray(pet.wardrobe.unlockedItems)) pet.wardrobe.unlockedItems = [];
+                if (!Array.isArray(pet.wardrobe.unlockedBgs)) pet.wardrobe.unlockedBgs = [];
+                if (!Array.isArray(pet.wardrobe.unlockedFurniture)) pet.wardrobe.unlockedFurniture = [];
                 if (!pet.wardrobe.furniture || typeof pet.wardrobe.furniture !== 'object') {
                     pet.wardrobe.furniture = { nest: 'none', toy: 'none', plant: 'none' };
                 } else {
@@ -1409,6 +1421,17 @@
             await initData();
             initSwipeToPet();
             startTripTicker();
+            try {
+                const initModal = new URLSearchParams(window.location.search).get('modal');
+                if (petData) {
+                    if (initModal === 'trip') openTripModal();
+                    else if (initModal === 'bento') openBentoModal();
+                    else if (initModal === 'letter') handleLetterBtn();
+                    else if (initModal === 'intimacy') openIntimacyModal();
+                    else if (initModal === 'dress') openDressModal();
+                    else if (initModal === 'snack') openSnackGameModal();
+                }
+            } catch (e) {}
             pollInterval = setInterval(() => {
                 if (!document.hidden && !isProcessing && !sgRunning) refreshQuietly();
             }, 60000);
@@ -1928,6 +1951,44 @@
             }
         }
 
+        async function buyDeluxeFeast() {
+            if (isProcessing || !petData) return;
+            const cfg = getActiveConfig(), noun = cfg.noun, boy = cfg.kind === 'boy';
+            const todayStr = LoveCommon.getLocalDateStr();
+            ensurePetExtensions(petData);
+            const usedToday = Number((petData.dailyClaims[todayStr] && petData.dailyClaims[todayStr].feastCount && petData.dailyClaims[todayStr].feastCount[myIdentity]) || 0);
+            if (usedToday >= 3) return showToast(`🍰 今天已经请${noun}吃过 3 次豪华大餐啦，明天再来~`);
+            if (!confirm(`确定花费 5 积分请${noun}享用豪华爱心大餐吗？\n（饱食/开心/清洁瞬间补满100%，好感度 +60！）`)) return;
+
+            const pay = await LoveCommon.awardPoints(myIdentity, -5, `请${noun}享用豪华爱心大餐`);
+            if (!pay.ok) {
+                return showToast(pay.reason === 'insufficient_points' ? '🪙 积分不足 5 分！' : '扣分失败，请重试');
+            }
+
+            let limitHit = false;
+            const res = await mutatePetData((p) => {
+                ensurePetExtensions(p);
+                if (!p.dailyClaims[todayStr]) p.dailyClaims[todayStr] = {};
+                if (!p.dailyClaims[todayStr].feastCount) p.dailyClaims[todayStr].feastCount = {};
+                const cur = Number(p.dailyClaims[todayStr].feastCount[myIdentity] || 0);
+                if (cur >= 3) { limitHit = true; return false; }
+                p.dailyClaims[todayStr].feastCount[myIdentity] = cur + 1;
+                p.hunger = getMaxHunger(p.level);
+                p.mood = 100;
+                p.clean = 100;
+                addExpTo(p, 60);
+            }, `${myIdentity} 请${noun}吃豪华大餐`, { waitText: `正在上菜${boy ? '🍰' : '🥩'} 豪华大餐...` });
+
+            if (!res.ok) {
+                await LoveCommon.awardPoints(myIdentity, 5, `${limitHit ? '大餐次数上限' : '大餐失败'}退回积分`).catch(() => {});
+                return showToast(limitHit ? '今日豪华大餐次数已达上限，积分已退回' : '大餐写入失败，积分已退回');
+            }
+            renderPetUI();
+            showInteractionText('🍰 满状态 +60 💖');
+            await logAction('feed', `花费 5 积分请${noun}享用了豪华爱心大餐 🍰，全状态补满、好感度 +60！`);
+            showToast(`🍰 消费 5 积分！${noun}已吃得白白胖胖、元气 100%！`);
+        }
+
         async function doNightComfort() {
             if (isProcessing || !petData) return;
             const noun = getChildNoun(), boy = isBoyChild();
@@ -2114,8 +2175,11 @@
         function buildPetSvgMarkup(opts) {
             const { days = 0, level = 1, slots = {}, isNight = false, isLow = false, isOnTrip = false, showAccessories = true } = opts || {};
             const m = computePetGrowthMetrics(days, level, 'dog'), si = m.stageIdx;
-            const bodyColor = isNight ? '#94a3b8' : m.bodyColor, bellyColor = isNight ? '#cbd5e1' : m.bellyColor;
-            const earColor = isNight ? '#64748b' : m.earColor, cheekColor = isNight ? '#cbd5e1' : m.cheekColor;
+            const bodyColor = isNight ? lerpHexColor(m.bodyColor, '#fde68a', 0.14) : m.bodyColor;
+            const bellyColor = m.bellyColor;
+            const earColor = isNight ? lerpHexColor(m.earColor, '#f59e0b', 0.12) : m.earColor;
+            const cheekColor = isNight ? '#fda4af' : m.cheekColor;
+            const cheekOp = isNight ? '0.82' : '0.7';
             const wagStyle = isNight ? '' : 'animation: wag 0.9s ease-in-out infinite alternate;';
 
             let earsSvg = '';
@@ -2142,26 +2206,32 @@
             const hairTuftSvg = `<g transform="translate(100,${tuftY})"><path d="M -12 3 L -6 -10 L -1 -3 L 4 -15 L 8 -2 L 14 -8 L 11 3 Z" fill="${bodyColor}" stroke="#fff" stroke-width="2.4"/></g>`;
 
             const eyesSvg = isNight
-                ? `<path d="M 72 86 Q 80 92 88 86" fill="none" stroke="#334155" stroke-width="3.5" stroke-linecap="round"/><path d="M 112 86 Q 120 92 128 86" fill="none" stroke="#334155" stroke-width="3.5" stroke-linecap="round"/>`
+                ? `<path d="M 71 86 Q 80 92 89 86" fill="none" stroke="#7c2d12" stroke-width="3.2" stroke-linecap="round"/><path d="M 111 86 Q 120 92 129 86" fill="none" stroke="#7c2d12" stroke-width="3.2" stroke-linecap="round"/><path d="M 73 90 L 70 93 M 87 90 L 90 93 M 113 90 L 110 93 M 127 90 L 130 93" stroke="#9a3412" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/>`
                 : isLow
                     ? `<circle cx="80" cy="86" r="5" fill="#1e293b"/><circle cx="120" cy="86" r="5" fill="#1e293b"/><path d="M 73 77 L 87 81 M 127 77 L 113 81" stroke="#334155" stroke-width="2.5" stroke-linecap="round"/>`
                     : `<circle cx="80" cy="85" r="6" fill="#1e293b"/><circle cx="82" cy="83" r="2" fill="#fff"/><circle cx="120" cy="85" r="6" fill="#1e293b"/><circle cx="122" cy="83" r="2" fill="#fff"/>`;
 
             const mouthSvg = isNight
-                ? `<circle cx="100" cy="103" r="3" fill="#475569"/>`
+                ? `<path d="M 94 102 Q 100 107 106 102" fill="none" stroke="#7c2d12" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="100" cy="105.5" rx="3" ry="1.8" fill="#fb7185" opacity="0.55"/>`
                 : isLow
                     ? `<path d="M 92 106 Q 100 100 108 106" fill="none" stroke="#334155" stroke-width="2.5" stroke-linecap="round"/>`
                     : `<path d="M 90 101 Q 95 107 100 101 Q 105 107 110 101" fill="none" stroke="#334155" stroke-width="2.5" stroke-linecap="round"/><path d="M 97 104 Q 100 112 103 104 Z" fill="#fb7185"/>`;
 
             let auraSvg = '';
-            if (!isNight && (m.auraOpacity > 0.04 || si >= 5)) {
+            if (isNight) {
+                auraSvg += `<circle cx="100" cy="112" r="56" fill="#fef08a" opacity="0.28"/>`;
+            } else if (m.auraOpacity > 0.04 || si >= 5) {
                 auraSvg += `<circle cx="100" cy="112" r="${lerp(46, 58, m.lvT).toFixed(1)}" fill="#fde68a" opacity="${(si>=5?0.24:m.auraOpacity*0.22).toFixed(2)}"/>`;
             }
+
+            const blanketSvg = isNight
+                ? `<g><path d="M 55 138 Q 100 129 145 138 C 151 154 148 176 135 182 Q 100 186 65 182 C 52 176 49 154 55 138 Z" fill="#fbcfe8" stroke="#fff" stroke-width="2.6"/><path d="M 55 138 Q 100 129 145 138 Q 145 147 143 148 Q 100 139 57 148 Q 55 147 55 138 Z" fill="#fdf2f8" opacity="0.9"/><text x="74" y="166" font-size="11" fill="#f472b6" opacity="0.85">★</text><text x="116" y="163" font-size="10" fill="#fbbf24" opacity="0.9">✦</text><text x="97" y="173" font-size="10" fill="#f472b6" opacity="0.75">🌙</text></g>`
+                : '';
 
             const tripPackSvg = (isOnTrip && (!showAccessories || slots.back !== 'backpack_cute'))
                 ? `<g transform="translate(136,125)"><rect x="0" y="0" width="22" height="26" rx="7" fill="#38bdf8" stroke="#fff" stroke-width="2"/></g>` : '';
 
-            return `<svg viewBox="0 0 200 200" class="w-full h-full drop-shadow-lg overflow-visible"><g transform="translate(100, 118) scale(${m.scale}) translate(-100, -118)">${auraSvg}${showAccessories?buildSlotBackSvg(slots.back||'none'):''}${tailSvg}${tripPackSvg}<ellipse cx="100" cy="145" rx="40" ry="34" fill="${bodyColor}" stroke="#fff" stroke-width="3"/><ellipse cx="100" cy="148" rx="23" ry="22" fill="${bellyColor}"/><ellipse cx="76" cy="172" rx="11" ry="8" fill="${bodyColor}" stroke="#fff" stroke-width="2.5"/><ellipse cx="124" cy="172" rx="11" ry="8" fill="${bodyColor}" stroke="#fff" stroke-width="2.5"/>${chestSvg}${earsSvg}<circle cx="100" cy="86" r="42" fill="${bodyColor}" stroke="#fff" stroke-width="3"/>${hairTuftSvg}<ellipse cx="68" cy="96" rx="7" ry="4" fill="${cheekColor}" opacity="0.7"/><ellipse cx="132" cy="96" rx="7" ry="4" fill="${cheekColor}" opacity="0.7"/>${eyesSvg}<ellipse cx="100" cy="95" rx="6" ry="4.5" fill="#1e293b"/>${mouthSvg}${buildSlotNeckSvg(showAccessories?(slots.neck||'none'):'none',si,'dog')}${showAccessories?buildSlotFaceSvg(slots.face||'none'):''}${showAccessories?buildSlotHeadSvg(slots.head||'none'):''}${showAccessories?buildSlotHandSvg(slots.hand||'none'):''}</g></svg>`;
+            return `<svg viewBox="0 0 200 200" class="w-full h-full drop-shadow-lg overflow-visible"><g transform="translate(100, 118) scale(${m.scale}) translate(-100, -118)">${auraSvg}${showAccessories?buildSlotBackSvg(slots.back||'none'):''}${tailSvg}${tripPackSvg}<ellipse cx="100" cy="145" rx="40" ry="34" fill="${bodyColor}" stroke="#fff" stroke-width="3"/><ellipse cx="100" cy="148" rx="23" ry="22" fill="${bellyColor}"/><ellipse cx="76" cy="172" rx="11" ry="8" fill="${bodyColor}" stroke="#fff" stroke-width="2.5"/><ellipse cx="124" cy="172" rx="11" ry="8" fill="${bodyColor}" stroke="#fff" stroke-width="2.5"/>${chestSvg}${blanketSvg}${earsSvg}<circle cx="100" cy="86" r="42" fill="${bodyColor}" stroke="#fff" stroke-width="3"/>${hairTuftSvg}<ellipse cx="68" cy="96" rx="7" ry="4" fill="${cheekColor}" opacity="${cheekOp}"/><ellipse cx="132" cy="96" rx="7" ry="4" fill="${cheekColor}" opacity="${cheekOp}"/>${eyesSvg}<ellipse cx="100" cy="95" rx="6" ry="4.5" fill="#451a03"/>${mouthSvg}${buildSlotNeckSvg(showAccessories?(slots.neck||'none'):'none',si,'dog')}${showAccessories?buildSlotFaceSvg(slots.face||'none'):''}${showAccessories?buildSlotHeadSvg(slots.head||'none'):''}${showAccessories?buildSlotHandSvg(slots.hand||'none'):''}</g></svg>`;
         }
 
         let boySvgUidSeq = 0;
@@ -2175,24 +2245,30 @@
             const m = computePetGrowthMetrics(days, level, 'boy'), si = Math.max(0, Math.min(5, m.stageIdx));
             const g = clamp01(m.g), uid = ++boySvgUidSeq;
             const n = (v) => Number(v).toFixed(2);
-            const ink = isNight ? '#31233a' : '#4a2c1d';
+            const ink = isNight ? '#523020' : '#4a2c1d';
 
-            // 连续色彩演变（全阶段柔顺过渡，200天起向健康阳光体育生色调平滑演化）
+            // 连续色彩演变（全阶段柔顺过渡，夜间保留暖桃红润肤色与自然棕发，不发灰不发紫）
             const sunT = smoothstep(0.44, 1.0, g);
-            const skinHi = isNight ? '#efe2ea' : lerpHexColor('#fff5ed', '#ffefe2', sunT);
-            const skinMid = isNight ? '#e1cddb' : lerpHexColor('#fde2cf', '#fbd7bc', sunT);
-            const skinSh = isNight ? '#cab1c6' : lerpHexColor('#f1bca0', '#ecb08d', sunT);
+            const daySkinHi = lerpHexColor('#fff5ed', '#ffefe2', sunT);
+            const daySkinMid = lerpHexColor('#fde2cf', '#fbd7bc', sunT);
+            const daySkinSh = lerpHexColor('#f1bca0', '#ecb08d', sunT);
+            const skinHi = isNight ? lerpHexColor(daySkinHi, '#fff1dc', 0.18) : daySkinHi;
+            const skinMid = isNight ? lerpHexColor(daySkinMid, '#fcd7ba', 0.18) : daySkinMid;
+            const skinSh = isNight ? lerpHexColor(daySkinSh, '#eaa988', 0.18) : daySkinSh;
 
-            const hairTop = isNight ? '#463858' : lerpMultiColor(['#8d5738', '#7d4a2e', '#6c3f27', '#5d3521'], g);
-            const hairBot = isNight ? '#2b2038' : lerpMultiColor(['#653922', '#562f1c', '#482617', '#3c2014'], g);
-            const hairHi = isNight ? '#75618e' : lerpMultiColor(['#c8926e', '#b8825e', '#a5704e', '#926041'], g);
+            const dayHairTop = lerpMultiColor(['#8d5738', '#7d4a2e', '#6c3f27', '#5d3521'], g);
+            const dayHairBot = lerpMultiColor(['#653922', '#562f1c', '#482617', '#3c2014'], g);
+            const dayHairHi = lerpMultiColor(['#c8926e', '#b8825e', '#a5704e', '#926041'], g);
+            const hairTop = isNight ? lerpHexColor(dayHairTop, '#4a2c1d', 0.16) : dayHairTop;
+            const hairBot = isNight ? lerpHexColor(dayHairBot, '#341c12', 0.16) : dayHairBot;
+            const hairHi = isNight ? lerpHexColor(dayHairHi, '#f3c69f', 0.20) : dayHairHi;
 
-            const irisTop = isNight ? '#332954' : lerpMultiColor(['#47240f', '#42200e', '#3a1c0c', '#31170b'], g);
-            const irisMid = isNight ? '#58488a' : lerpMultiColor(['#9c5622', '#924f1e', '#86471a', '#783e16'], g);
-            const irisBot = isNight ? '#818cf8' : lerpMultiColor(['#f6c160', '#efb754', '#e8ac49', '#dfa040'], g);
+            const irisTop = lerpMultiColor(['#47240f', '#42200e', '#3a1c0c', '#31170b'], g);
+            const irisMid = lerpMultiColor(['#9c5622', '#924f1e', '#86471a', '#783e16'], g);
+            const irisBot = lerpMultiColor(['#f6c160', '#efb754', '#e8ac49', '#dfa040'], g);
 
-            const cheekHex = isNight ? '#cbd5e1' : lerpMultiColor(['#ff8fa3', '#fb8a9e', '#f894a4', '#fda4af'], g);
-            const cheekAlpha = isNight ? 0.22 : lerp(0.56, 0.30, smoothstep(0.05, 0.90, g));
+            const cheekHex = isNight ? '#fb7185' : lerpMultiColor(['#ff8fa3', '#fb8a9e', '#f894a4', '#fda4af'], g);
+            const cheekAlpha = isNight ? 0.45 : lerp(0.56, 0.30, smoothstep(0.05, 0.90, g));
 
             const topA = lerpMultiColor(['#bae6fd', '#93c5fd', '#38bdf8', '#ffffff', '#2563eb', '#232a3e'], g);
             const topB = lerpMultiColor(['#7dd3fc', '#60a5fa', '#0ea5e9', '#eff6ff', '#1d4ed8', '#141927'], g);
@@ -2337,7 +2413,9 @@
             const groundShadow = `<ellipse cx="100" cy="${n(feetY + 1.5)}" rx="${n(lerp(27, 25, g))}" ry="${n(lerp(6.0, 5.2, g))}" fill="url(#bsh_${uid})"/>`;
 
             let auraSvg = '';
-            if (!isNight && (m.auraOpacity > 0.04 || g >= 0.72)) {
+            if (isNight) {
+                auraSvg = `<circle cx="100" cy="${n((crownY + feetY) * 0.5)}" r="${n(lerp(58, 72, Math.max(g, m.lvT)))}" fill="#fef08a" opacity="0.32"/>`;
+            } else if (m.auraOpacity > 0.04 || g >= 0.72) {
                 const aOp = Math.max(m.auraOpacity * 0.6, smoothstep(0.72, 1.0, g) * 0.72);
                 auraSvg = `<circle cx="100" cy="${n((crownY + feetY) * 0.5)}" r="${n(lerp(56, 76, Math.max(g, m.lvT)))}" fill="url(#baura_${uid})" opacity="${n(aOp)}"/>`;
                 if (g >= 0.76) {
@@ -2503,7 +2581,7 @@
             const mouthHalfW = lerp(5.8, 5.4, g);
             let mouthSvg = '';
             if (isNight) {
-                mouthSvg = `<circle cx="100" cy="${n(mouthY)}" r="1.9" fill="#94a3b8"/>`;
+                mouthSvg = `<path d="M ${n(100 - 4.0)} ${n(mouthY - 0.3)} Q 100 ${n(mouthY + 2.8)} ${n(100 + 4.0)} ${n(mouthY - 0.3)}" fill="none" stroke="${ink}" stroke-width="1.55" stroke-linecap="round"/><ellipse cx="100" cy="${n(mouthY + 1.8)}" rx="2.8" ry="1.3" fill="#fda4af" opacity="0.5"/>`;
             } else if (isLow) {
                 mouthSvg = `<path d="M ${n(100 - 4.2)} ${n(mouthY + 1.5)} Q 100 ${n(mouthY - 2.2)} ${n(100 + 4.2)} ${n(mouthY + 1.5)}" fill="none" stroke="${ink}" stroke-width="1.6" stroke-linecap="round"/>`;
             } else {
@@ -2552,7 +2630,7 @@
 
             const badgeX = 100 + headRx + 14, badgeY = crownY + 8;
             const stateOverlaySvg = isNight
-                ? `<g transform="translate(${n(badgeX)},${n(badgeY)})"><circle cx="0" cy="0" r="10.5" fill="#1e293b" opacity="0.78" stroke="#bae6fd" stroke-width="1.3"/><text x="0" y="3.8" font-size="10.5" text-anchor="middle">🌙</text></g>`
+                ? `<g transform="translate(${n(badgeX)},${n(badgeY)})"><circle cx="0" cy="0" r="10.5" fill="#312e81" opacity="0.88" stroke="#fde68a" stroke-width="1.4"/><text x="0" y="3.8" font-size="10.5" text-anchor="middle">🌙</text></g>`
                 : isLow
                     ? `<g transform="translate(${n(badgeX)},${n(badgeY)})"><circle cx="0" cy="0" r="10.5" fill="#fff1f2" stroke="#fda4af" stroke-width="1.3"/><text x="0" y="3.8" font-size="10.5" text-anchor="middle">🥺</text></g>`
                     : '';
@@ -2605,8 +2683,11 @@
             const now = Date.now(), isOnTrip = !!(pet.trip && now < pet.trip.returnTime);
             const bgConf = DRESS_BGS.find(b => b.id === pet.wardrobe.bg) || DRESS_BGS[0];
             if (stage) {
-                const tripStageBg = isOnTrip ? 'bg-gradient-to-b from-sky-100 via-cyan-50/70 to-emerald-50/80 border-sky-200' : bgConf.stageClass;
-                stage.className = `${isOnTrip ? 'pt-5 pb-12' : 'py-6'} flex justify-center items-center relative min-h-[244px] select-none touch-pan-y mt-2 overflow-hidden rounded-2xl border transition-all duration-500 w-full ${tripStageBg}`;
+                const nightStageBg = 'bg-gradient-to-b from-[#2e294e] via-[#463869] to-[#6b4f7b] border-indigo-300/40';
+                const stageBg = isOnTrip
+                    ? 'bg-gradient-to-b from-sky-100 via-cyan-50/70 to-emerald-50/80 border-sky-200'
+                    : (isNightTime && bgConf.id !== 'camp' ? nightStageBg : bgConf.stageClass);
+                stage.className = `${isOnTrip ? 'pt-5 pb-12' : 'py-6'} flex justify-center items-center relative min-h-[244px] select-none touch-pan-y mt-2 overflow-hidden rounded-2xl border transition-all duration-500 w-full ${stageBg}`;
             }
 
             if (stageDecor) {
@@ -2614,6 +2695,8 @@
                 if (isOnTrip) {
                     const destEmoji = (pet.trip && pet.trip.emoji) || '🧳';
                     bgDecor = `<span class="absolute top-3 left-0 text-xl opacity-75 animate-trip-cloud">☁️</span><span class="absolute top-10 right-4 text-xl opacity-80 animate-float">${destEmoji}</span><div class="absolute bottom-11 inset-x-0 h-1.5 trip-road-track opacity-75"></div>`;
+                } else if (isNightTime) {
+                    bgDecor = `<span class="absolute top-3 left-4 text-lg opacity-85 animate-pulse">🌙</span><span class="absolute top-10 left-12 text-xs opacity-75 animate-pulse">✨</span><span class="absolute top-11 right-6 text-sm opacity-80 animate-float">🌟</span>`;
                 } else if (bgConf.id === 'sakura') bgDecor = `<span class="absolute top-3 left-4 text-lg opacity-50 animate-float">🌸</span><span class="absolute top-11 right-6 text-sm opacity-45">🌸</span>`;
                 else if (bgConf.id === 'picnic') bgDecor = `<span class="absolute top-3 left-5 text-lg opacity-60 animate-float">🦋</span><span class="absolute top-11 right-5 text-lg opacity-60">🧺</span>`;
                 else if (bgConf.id === 'beach') bgDecor = `<span class="absolute top-10 right-5 text-2xl opacity-70">🌅</span>`;
@@ -2627,7 +2710,7 @@
                 days: companionDays, level, slots: (pet.wardrobe && pet.wardrobe.slots) || {},
                 isNight: isNightTime, isLow, isOnTrip: !!pet.trip, showAccessories: true, kind: getActiveConfig().kind
             });
-            container.innerHTML = `<div class="w-full h-full flex items-center justify-center ${isNightTime ? '' : (isOnTrip ? 'animate-trip-trot' : 'animate-mech')}" style="opacity:${isNightTime ? 0.85 : 1}">${svgHtml}</div>`;
+            container.innerHTML = `<div class="w-full h-full flex items-center justify-center ${isNightTime ? 'animate-sleep-breathe' : (isOnTrip ? 'animate-trip-trot' : 'animate-mech')}" style="opacity:1">${svgHtml}</div>`;
 
             const sleepBox = document.getElementById('sleepZzzContainer');
             if (isNightTime) {
@@ -2930,7 +3013,11 @@
 
             const level = petData.level || 1, maxHunger = getMaxHunger(level);
             document.getElementById('petContainer').classList.toggle('danger-glitch', petData.hunger < maxHunger * 0.2 || petData.mood < 20);
-            document.getElementById('glowEffect').style.backgroundColor = isNightTime ? 'transparent' : (level >= 100 ? 'rgba(251, 191, 36, 0.35)' : (boy ? 'rgba(56, 189, 248, 0.3)' : 'rgba(251, 113, 133, 0.35)'));
+            const glowEl = document.getElementById('glowEffect');
+            if (glowEl) {
+                glowEl.style.mixBlendMode = isNightTime ? 'screen' : 'multiply';
+                glowEl.style.backgroundColor = isNightTime ? 'rgba(253, 230, 138, 0.34)' : (level >= 100 ? 'rgba(251, 191, 36, 0.35)' : (boy ? 'rgba(56, 189, 248, 0.3)' : 'rgba(251, 113, 133, 0.35)'));
+            }
             document.getElementById('displayPetLevel').innerText = level;
             document.getElementById('displayPetExp').innerText = level >= 200 ? 'MAX' : Math.floor(petData.exp);
             document.getElementById('displayMaxExp').innerText = level >= 200 ? 'MAX' : getMaxExp(level);
@@ -3422,7 +3509,7 @@
             } else if (now < petData.trip.returnTime) {
                 const startT = petData.trip.startTime || (petData.trip.returnTime - 30 * 60000);
                 const pct = Math.min(95, Math.max(8, Math.round(((now - startT) / Math.max(1, petData.trip.returnTime - startT)) * 100)));
-                statusEl.innerHTML = `<div id="tripLiveStatusCard" class="relative overflow-hidden rounded-xl bg-gradient-to-b from-sky-100/80 via-white to-emerald-50/70 p-3.5 text-center border border-sky-100 space-y-2.5"><div class="flex items-center justify-between text-xs font-black text-sky-700"><span>${boy ? '🏠 家里' : '🏠 小窝'}</span><span>正在「${escapeHtml(petData.trip.destName)}」探险</span><span>${petData.trip.emoji || '🧳'}</span></div><div class="relative pt-6 pb-1"><div class="w-full h-2.5 bg-sky-100 rounded-full overflow-hidden border border-sky-200/70"><div class="trip-live-fill h-2.5 bg-gradient-to-r from-sky-400 to-emerald-400 rounded-full transition-all duration-500" style="width:${pct}%"></div></div><div class="trip-live-dog absolute top-0 -translate-x-1/2 text-2xl animate-trip-trot" style="left:${pct}%">${emoji}</div></div><p class="trip-live-pct text-xs text-sky-600 font-bold">旅途进度 ${pct}% · 预计还需要 <span class="text-rose-500">${formatRemainingTime(petData.trip.returnTime - now)}</span> 回家</p></div>`;
+                statusEl.innerHTML = `<div id="tripLiveStatusCard" class="relative overflow-hidden rounded-xl bg-gradient-to-b from-sky-100/80 via-white to-emerald-50/70 p-3.5 text-center border border-sky-100 space-y-2.5"><div class="flex items-center justify-between text-xs font-black text-sky-700"><span>${boy ? '🏠 家里' : '🏠 小窝'}</span><span>正在「${escapeHtml(petData.trip.destName)}」探险</span><span>${petData.trip.emoji || '🧳'}</span></div><div class="relative pt-6 pb-1"><div class="w-full h-2.5 bg-sky-100 rounded-full overflow-hidden border border-sky-200/70"><div class="trip-live-fill h-2.5 bg-gradient-to-r from-sky-400 to-emerald-400 rounded-full transition-all duration-500" style="width:${pct}%"></div></div><div class="trip-live-dog absolute top-0 -translate-x-1/2 text-2xl animate-trip-trot" style="left:${pct}%">${emoji}</div></div><p class="trip-live-pct text-xs text-sky-600 font-bold">旅途进度 ${pct}% · 预计还需要 <span class="text-rose-500">${formatRemainingTime(petData.trip.returnTime - now)}</span> 回家</p><button type="button" onclick="speedUpPetTrip()" class="w-full py-2 bg-gradient-to-r from-amber-400 to-rose-500 text-white rounded-xl text-xs font-black shadow-sm active:scale-95 transition">✈️ 呼叫立刻回家（-3 积分）</button></div>`;
             } else {
                 const dur = TRIP_DURATIONS.find(d => d.m === petData.trip.durationMin) || TRIP_DURATIONS[0];
                 const previewExp = computeBonusExp(dur.exp, petData, false).totalExp;
@@ -3451,6 +3538,27 @@
                 const s = dest.souvenir, has = owned.has(s.id);
                 return `<div class="rounded-2xl p-3 border text-center ${has ? 'bg-sky-50/70 border-sky-200' : 'bg-gray-50 border-gray-100 opacity-60'}"><div class="text-3xl mb-1 ${has ? '' : 'grayscale'}">${s.icon}</div><div class="text-xs font-black text-gray-700">${has ? escapeHtml(s.name) : '???'}</div><div class="text-[10px] text-gray-400 mt-0.5">${escapeHtml(dest.name)}</div></div>`;
             }).join('')}</div>`;
+        }
+
+        async function speedUpPetTrip() {
+            if (isProcessing || !petData || !petData.trip) return;
+            const noun = getChildNoun();
+            if (!confirm(`花费 3 积分召唤${noun}立刻坐专机飞回家拆明信片吗？`)) return;
+            const pay = await LoveCommon.awardPoints(myIdentity, -3, `呼叫${noun}探险极速返程`);
+            if (!pay.ok) {
+                return showToast(pay.reason === 'insufficient_points' ? '🪙 积分不足 3 分！' : '扣分失败，请重试');
+            }
+            const res = await mutatePetData((p) => {
+                if (!p.trip) return false;
+                p.trip.returnTime = Date.now() - 1000;
+            }, `${myIdentity} 召唤${noun}极速返程`, { waitText: `正在接${noun}坐专机回家...` });
+            if (!res.ok) {
+                await LoveCommon.awardPoints(myIdentity, 3, '极速返程失败退回积分').catch(() => {});
+                return showToast('操作失败，积分已退回');
+            }
+            renderPetUI();
+            renderTripModalContent();
+            showToast(`✈️ 已消耗 3 分接回${noun}！快拆开明信片吧~`);
         }
 
         async function startPetTrip() {
@@ -3680,8 +3788,10 @@
                     <div>
                         <div class="text-[11px] font-black text-gray-600 mb-1.5">${sec.label}</div>
                         <div class="grid grid-cols-4 gap-1.5">${FURNITURE_CATALOG[sec.key].map(it => {
+                            const unlocked = isFurnitureUnlocked(sec.key, it, petData);
                             const active = (furn[sec.key] || 'none') === it.id;
-                            return `<button type="button" onclick="selectFurnitureItem('${sec.key}', '${it.id}')" class="flex flex-col items-center p-2 rounded-xl border text-center ${active ? 'bg-amber-500 text-white border-amber-500 shadow-sm' : 'bg-white border-rose-100 text-gray-700'}"><span class="text-xl">${getItemIcon(it, boy)}</span><span class="text-[10px] font-bold mt-0.5 truncate w-full">${getItemName(it, boy)}</span></button>`;
+                            const tag = unlocked ? '' : `<span class="text-[8px] text-amber-600 font-black mt-0.5">🪙${it.price}分</span>`;
+                            return `<button type="button" onclick="selectFurnitureItem('${sec.key}', '${it.id}')" class="flex flex-col items-center p-2 rounded-xl border text-center ${active ? 'bg-amber-500 text-white border-amber-500 shadow-sm' : (unlocked ? 'bg-white border-rose-100 text-gray-700' : 'bg-amber-50/50 border-amber-200 text-gray-600')}"><span class="text-xl ${unlocked ? '' : 'opacity-80'}">${getItemIcon(it, boy)}</span><span class="text-[10px] font-bold mt-0.5 truncate w-full">${getItemName(it, boy)}</span>${tag}</button>`;
                         }).join('')}</div>
                     </div>`).join('');
                 return;
@@ -3689,17 +3799,42 @@
             if (currentDressTab === 'bg') {
                 gridEl.className = 'grid grid-cols-2 gap-2 pb-1';
                 gridEl.innerHTML = DRESS_BGS.map(b => {
-                    const unlocked = b.check(petData), active = curBg === b.id;
-                    return `<button type="button" onclick="selectBackground('${b.id}')" class="flex items-center gap-2.5 p-2.5 rounded-2xl border text-left ${active ? 'bg-rose-500 text-white border-rose-500 shadow-md' : (unlocked ? 'bg-white border-rose-100 text-gray-700' : 'bg-gray-50 border-gray-100 text-gray-400 opacity-65')}"><span class="text-2xl ${unlocked?'':'grayscale'}">${b.icon}</span><div class="min-w-0 flex-1"><div class="text-xs font-bold truncate">${b.name}</div><div class="text-[9px] ${active?'text-rose-100':'text-gray-400'}">${unlocked?(active?'使用中':'点击切换'):'🔒 '+b.reqText}</div></div></button>`;
+                    const unlocked = isBgItemUnlocked(b, petData), active = curBg === b.id, price = getEarlyUnlockPrice(b);
+                    return `<button type="button" onclick="selectBackground('${b.id}')" class="flex items-center gap-2.5 p-2.5 rounded-2xl border text-left ${active ? 'bg-rose-500 text-white border-rose-500 shadow-md' : (unlocked ? 'bg-white border-rose-100 text-gray-700' : 'bg-gray-50 border-amber-200/70 text-gray-500')}"><span class="text-2xl ${unlocked?'':'grayscale'}">${b.icon}</span><div class="min-w-0 flex-1"><div class="text-xs font-bold truncate">${b.name}</div><div class="text-[9px] ${active?'text-rose-100':(unlocked?'text-gray-400':'text-amber-600 font-bold')}">${unlocked?(active?'使用中':'点击切换'):`🔒${b.reqText} · 🪙${price}分解锁`}</div></div></button>`;
                 }).join('');
                 return;
             }
             const list = WARDROBE_CATALOG[currentDressTab] || [], curVal = slots[currentDressTab] || 'none';
             gridEl.className = 'grid grid-cols-3 gap-2 pb-1';
             gridEl.innerHTML = list.map(a => {
-                const unlocked = a.check(petData), active = curVal === a.id;
-                return `<button type="button" onclick="selectSlotItem('${currentDressTab}', '${a.id}')" class="flex flex-col items-center justify-center p-2.5 rounded-2xl border text-center ${active ? 'bg-pink-500 text-white border-pink-500 shadow-md' : (unlocked ? 'bg-white border-pink-100 text-gray-700' : 'bg-gray-50 border-gray-100 text-gray-400 opacity-65')}"><span class="text-2xl mb-0.5 ${unlocked?'':'grayscale'}">${getItemIcon(a, boy)}</span><span class="text-[11px] font-bold truncate w-full">${getItemName(a, boy)}</span><span class="text-[9px] mt-0.5 ${active?'text-pink-100':'text-gray-400'}">${unlocked?(active?'已穿戴':'点击穿戴'):'🔒 '+a.reqText}</span></button>`;
+                const unlocked = isWardrobeItemUnlocked(currentDressTab, a, petData), active = curVal === a.id, price = getEarlyUnlockPrice(a);
+                return `<button type="button" onclick="selectSlotItem('${currentDressTab}', '${a.id}')" class="flex flex-col items-center justify-center p-2.5 rounded-2xl border text-center ${active ? 'bg-pink-500 text-white border-pink-500 shadow-md' : (unlocked ? 'bg-white border-pink-100 text-gray-700' : 'bg-gray-50 border-amber-200/70 text-gray-500')}"><span class="text-2xl mb-0.5 ${unlocked?'':'grayscale'}">${getItemIcon(a, boy)}</span><span class="text-[11px] font-bold truncate w-full">${getItemName(a, boy)}</span><span class="text-[9px] mt-0.5 ${active?'text-pink-100':(unlocked?'text-gray-400':'text-amber-600 font-bold')}">${unlocked?(active?'已穿戴':'点击穿戴'):`🪙${price}分提前买`}</span></button>`;
             }).join('');
+        }
+
+        function getEarlyUnlockPrice(item) {
+            if (!item || !item.reqText) return 8;
+            const m = String(item.reqText).match(/(\d+)\s*级/);
+            const lv = m ? Number(m[1]) : 4;
+            if (lv >= 12) return 15;
+            if (lv >= 8) return 12;
+            return 8;
+        }
+        function isWardrobeItemUnlocked(slot, item, pet) {
+            if (!item) return false;
+            const list = (pet.wardrobe && Array.isArray(pet.wardrobe.unlockedItems)) ? pet.wardrobe.unlockedItems : [];
+            return Boolean(item.check(pet) || list.includes(`${slot}:${item.id}`));
+        }
+        function isBgItemUnlocked(bg, pet) {
+            if (!bg) return false;
+            const list = (pet.wardrobe && Array.isArray(pet.wardrobe.unlockedBgs)) ? pet.wardrobe.unlockedBgs : [];
+            return Boolean(bg.check(pet) || list.includes(bg.id));
+        }
+        function isFurnitureUnlocked(slot, item, pet) {
+            if (!item) return false;
+            if (!item.price) return true;
+            const list = (pet.wardrobe && Array.isArray(pet.wardrobe.unlockedFurniture)) ? pet.wardrobe.unlockedFurniture : [];
+            return list.includes(`${slot}:${item.id}`);
         }
 
         async function selectFurnitureItem(slot, itemId) {
@@ -3707,29 +3842,58 @@
             const boy = isBoyChild(), item = (FURNITURE_CATALOG[slot] || []).find(i => i.id === itemId);
             if (!item) return;
             const iName = getItemName(item, boy);
+            const needBuy = !isFurnitureUnlocked(slot, item, petData);
+            if (needBuy) {
+                if (!confirm(`确定花费 ${item.price} 积分永久购买豪华家具【${iName}】吗？`)) return;
+                const pay = await LoveCommon.awardPoints(myIdentity, -item.price, `购买宠物豪华家具「${iName}」`);
+                if (!pay.ok) return showToast(pay.reason === 'insufficient_points' ? `🪙 积分不足 ${item.price} 分！` : '扣分失败，请重试');
+            }
             const res = await mutatePetData((p) => {
+                ensurePetExtensions(p);
+                if (needBuy && !p.wardrobe.unlockedFurniture.includes(`${slot}:${itemId}`)) {
+                    p.wardrobe.unlockedFurniture.push(`${slot}:${itemId}`);
+                }
                 p.wardrobe.furniture[slot] = itemId;
                 p.wardrobe.updatedBy = myIdentity;
                 p.wardrobe.updatedAt = Date.now();
             }, `${myIdentity} ${boy ? '布置房间' : '布置小窝家具'} ${iName}`, { waitText: boy ? '正在布置房间...' : '正在布置小窝家具...' });
-            if (res.ok) { renderPetUI(); renderDressModalContent(); showToast(`🛋️ 已放置：${iName}`); }
+            if (res.ok) {
+                renderPetUI(); renderDressModalContent();
+                showToast(needBuy ? `🎉 已购入并放置【${iName}】！` : `🛋️ 已放置：${iName}`);
+            } else if (needBuy) {
+                await LoveCommon.awardPoints(myIdentity, item.price, `购买家具失败退回「${iName}」`).catch(() => {});
+                showToast('放置失败，积分已退回');
+            }
         }
         async function selectSlotItem(slot, itemId) {
             if (isProcessing || !petData) return;
             const noun = getChildNoun(), boy = isBoyChild();
             const item = (WARDROBE_CATALOG[slot] || []).find(a => a.id === itemId);
             if (!item) return;
-            if (!item.check(petData)) return showToast(`暂未解锁：需 ${item.reqText}`);
             const iName = getItemName(item, boy), iIcon = getItemIcon(item, boy);
+            const needBuy = !isWardrobeItemUnlocked(slot, item, petData);
+            const price = getEarlyUnlockPrice(item);
+            if (needBuy) {
+                if (!confirm(`【${iName}】正常解锁条件：${item.reqText}\n要花费 ${price} 积分提前永久解锁并立即穿戴吗？`)) return;
+                const pay = await LoveCommon.awardPoints(myIdentity, -price, `提前解锁${noun}装扮「${iName}」`);
+                if (!pay.ok) return showToast(pay.reason === 'insufficient_points' ? `🪙 积分不足 ${price} 分！` : '扣分失败，请重试');
+            }
             const res = await mutatePetData((p) => {
+                ensurePetExtensions(p);
+                if (needBuy && !p.wardrobe.unlockedItems.includes(`${slot}:${itemId}`)) {
+                    p.wardrobe.unlockedItems.push(`${slot}:${itemId}`);
+                }
                 p.wardrobe.slots[slot] = itemId;
                 p.wardrobe.updatedBy = myIdentity;
                 p.wardrobe.updatedAt = Date.now();
             }, `${myIdentity} 更换${noun}${WARDROBE_SLOT_LABELS[slot]}`, { waitText: `正在换上${WARDROBE_SLOT_LABELS[slot]}...` });
             if (res.ok) {
                 renderPetUI(); renderDressModalContent();
-                await logAction('dress', `给${noun}换上了${WARDROBE_SLOT_LABELS[slot]}：${iIcon}${iName}`);
-                showToast(`🎀 ${WARDROBE_SLOT_LABELS[slot]}已切换为【${iName}】`);
+                await logAction('dress', `给${noun}换上了${WARDROBE_SLOT_LABELS[slot]}：${iIcon}${iName}${needBuy ? '（提前解锁✨）' : ''}`);
+                showToast(needBuy ? `🎉 已提前解锁并穿戴【${iName}】！` : `🎀 ${WARDROBE_SLOT_LABELS[slot]}已切换为【${iName}】`);
+            } else if (needBuy) {
+                await LoveCommon.awardPoints(myIdentity, price, `解锁装扮失败退回「${iName}」`).catch(() => {});
+                showToast('穿戴失败，积分已退回');
             }
         }
         async function clearAllWardrobeSlots() {
@@ -3745,8 +3909,9 @@
         async function randomizeWardrobe() {
             if (isProcessing || !petData) return;
             const res = await mutatePetData((p) => {
+                ensurePetExtensions(p);
                 WARDROBE_SLOTS.forEach(s => {
-                    const unlocked = (WARDROBE_CATALOG[s] || []).filter(i => i.check(p));
+                    const unlocked = (WARDROBE_CATALOG[s] || []).filter(i => isWardrobeItemUnlocked(s, i, p));
                     const nonEmpty = unlocked.filter(i => i.id !== 'none');
                     const pool = nonEmpty.length && Math.random() > 0.2 ? nonEmpty : unlocked;
                     if (pool.length) p.wardrobe.slots[s] = pool[Math.floor(Math.random() * pool.length)].id;
@@ -3759,13 +3924,30 @@
         async function selectBackground(bgId) {
             if (isProcessing || !petData) return;
             const item = DRESS_BGS.find(b => b.id === bgId);
-            if (!item || !item.check(petData)) return showToast(item ? `暂未解锁：需 ${item.reqText}` : '背景无效');
+            if (!item) return showToast('背景无效');
+            const needBuy = !isBgItemUnlocked(item, petData);
+            const price = getEarlyUnlockPrice(item);
+            if (needBuy) {
+                if (!confirm(`【${item.name}】正常解锁条件：${item.reqText}\n要花费 ${price} 积分提前永久解锁并切换背景吗？`)) return;
+                const pay = await LoveCommon.awardPoints(myIdentity, -price, `提前解锁舞台背景「${item.name}」`);
+                if (!pay.ok) return showToast(pay.reason === 'insufficient_points' ? `🪙 积分不足 ${price} 分！` : '扣分失败，请重试');
+            }
             const res = await mutatePetData((p) => {
+                ensurePetExtensions(p);
+                if (needBuy && !p.wardrobe.unlockedBgs.includes(bgId)) {
+                    p.wardrobe.unlockedBgs.push(bgId);
+                }
                 p.wardrobe.bg = bgId;
                 p.wardrobe.updatedBy = myIdentity;
                 p.wardrobe.updatedAt = Date.now();
             }, `切换舞台背景为 ${item.name}`, { waitText: '正在切换舞台背景...' });
-            if (res.ok) { renderPetUI(); renderDressModalContent(); showToast(`🏞️ 场景已切换为【${item.name}】`); }
+            if (res.ok) {
+                renderPetUI(); renderDressModalContent();
+                showToast(needBuy ? `🎉 已提前解锁并切换【${item.name}】！` : `🏞️ 场景已切换为【${item.name}】`);
+            } else if (needBuy) {
+                await LoveCommon.awardPoints(myIdentity, price, `解锁背景失败退回「${item.name}」`).catch(() => {});
+                showToast('切换失败，积分已退回');
+            }
         }
 
         // ====== 玩法 5：问问宝贝 & 24签双人同步今日签 ======

@@ -259,9 +259,19 @@
         document.addEventListener('DOMContentLoaded', async function() {
             initMoodSelector();
             loadLocalCache();
+            try {
+                const f = new URLSearchParams(window.location.search).get('filter');
+                if (['image', 'audio', 'capsule'].includes(f)) {
+                    const sel = document.getElementById('diaryTypeFilter');
+                    if (sel) sel.value = f;
+                }
+            } catch (e) {}
             renderDiaryUI(false);
             await fetchAllData();
             renderDiaryUI(false);
+            if (document.getElementById('diaryTypeFilter')?.value === 'capsule') {
+                setTimeout(() => scrollToFirstCapsule(), 200);
+            }
             startPolling();
         });
 
@@ -572,6 +582,14 @@
                     localStorage.setItem(CACHE_H_KEY, JSON.stringify(dataHRj));
                     localStorage.setItem(CACHE_Q_KEY, JSON.stringify(dataQRj));
                 } catch (e) {}
+                if (!prevEmoji && msgAuthor !== myIdentity) {
+                    const todayStr = LoveCommon.getLocalDateStr();
+                    const ptRes = await LoveCommon.awardPoints(myIdentity, 1, '回应TA的悄悄话', {
+                        dedupeKey: `diary_react_${todayStr}_${myIdentity}`,
+                        token: GITHUB_TOKEN
+                    });
+                    if (ptRes.ok && !ptRes.skipped) showToast('❤️ 回应成功！奖励 +1 积分');
+                }
             } else {
                 showToast("回应保存失败，请重试");
             }
@@ -613,11 +631,47 @@
                     localStorage.setItem(CACHE_H_KEY, JSON.stringify(dataHRj));
                     localStorage.setItem(CACHE_Q_KEY, JSON.stringify(dataQRj));
                 } catch (e) {}
-                showToast("🎉 时光胶囊成功开启！");
+                const ptRes = await LoveCommon.awardPoints(myIdentity, 2, '开启成熟时光胶囊', {
+                    dedupeKey: `diary_open_${msgTime}_${myIdentity}`,
+                    token: GITHUB_TOKEN
+                });
+                showToast(ptRes.ok && !ptRes.skipped ? "🎉 时光胶囊成功开启！奖励 +2 积分" : "🎉 时光胶囊成功开启！");
                 renderDiaryUI(false);
             } else {
                 renderDiaryUI(false);
                 showToast("开启失败，网络似乎开小差了");
+            }
+        }
+
+        async function earlyOpenCapsule(msgTime, msgAuthor) {
+            if (!confirm('等不及未来解锁了吗？\n消耗 10 积分使用「好奇心钥匙」，立刻提前开启这封时光胶囊！')) return;
+            const pay = await LoveCommon.awardPoints(myIdentity, -10, '使用好奇心钥匙提前开启胶囊', { token: GITHUB_TOKEN });
+            if (!pay.ok) {
+                showToast(pay.reason === 'insufficient_points' ? '🪙 积分不足 10 分！' : '扣分失败，请重试');
+                return;
+            }
+            const isTargetHeng = msgAuthor === '哼哼';
+            const targetPath = isTargetHeng ? FILE_H_RJ : FILE_Q_RJ;
+            const res = await LoveCommon.mutateJson(targetPath, (draft) => {
+                if (!Array.isArray(draft.diaries)) return false;
+                const t = draft.diaries.find(d => String(d.time) === String(msgTime));
+                if (!t) return false;
+                t.unlockTime = Date.now() - 1000;
+                t.opened = true;
+                return draft;
+            }, { token: GITHUB_TOKEN, defaultValue: { diaries: [] }, message: `Early open capsule ${msgTime}` });
+
+            if (res.ok) {
+                if (isTargetHeng) dataHRj = res.data; else dataQRj = res.data;
+                try {
+                    localStorage.setItem(CACHE_H_KEY, JSON.stringify(dataHRj));
+                    localStorage.setItem(CACHE_Q_KEY, JSON.stringify(dataQRj));
+                } catch (e) {}
+                showToast("🔑 好奇心钥匙解锁成功！胶囊已开启✨");
+                renderDiaryUI(false);
+            } else {
+                await LoveCommon.awardPoints(myIdentity, 10, '提前开启胶囊失败退回积分', { token: GITHUB_TOKEN }).catch(() => {});
+                showToast("开启失败，10 积分已退回");
             }
         }
 
@@ -716,10 +770,11 @@
                     const remainDays = Math.max(1, Math.ceil((entry.unlockTime - now) / 86400000));
                     const unlockDateStr = LoveCommon.getLocalDateStr(new Date(entry.unlockTime));
                     contentHtml = `
-                        <div class="flex flex-col items-center justify-center py-4 opacity-75">
+                        <div class="flex flex-col items-center justify-center py-4 opacity-90">
                             <span class="text-2xl mb-1">🔒</span>
                             <span class="text-xs font-bold text-gray-500">时光胶囊</span>
                             <span class="text-[10px] text-gray-400 mt-1">将于 ${unlockDateStr} 开启（还有 ${remainDays} 天）</span>
+                            <button type="button" data-action="early-open-capsule" data-time="${escapeAttr(entry.time)}" data-author="${escapeAttr(entry.author)}" class="mt-2.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-600 text-[10px] font-bold shadow-xs active:scale-95 transition">🔑 好奇心钥匙 · 提前拆 (-10分)</button>
                         </div>
                     `;
                 } else if (isReadyToOpen) {
@@ -786,6 +841,8 @@
             const action = btn.getAttribute('data-action');
             if (action === 'open-capsule') {
                 openCapsule(btn.getAttribute('data-time'), btn.getAttribute('data-author'));
+            } else if (action === 'early-open-capsule') {
+                earlyOpenCapsule(btn.getAttribute('data-time'), btn.getAttribute('data-author'));
             } else if (action === 'view-image') {
                 openImageViewer(btn.getAttribute('data-url'));
             } else if (action === 'react') {
@@ -867,7 +924,15 @@
                         localStorage.setItem(CACHE_Q_KEY, JSON.stringify(dataQRj));
                         localStorage.removeItem(DRAFT_KEY);
                     } catch (e) {}
-                    showToast(isCapsule ? "时光胶囊已埋下！🕰️" : "悄悄话保存成功！📔");
+                    const todayStr = LoveCommon.getLocalDateStr();
+                    const rewardAmt = isCapsule ? 3 : 2;
+                    const dedupeKey = `${isCapsule ? 'diary_capsule' : 'diary_write'}_${todayStr}_${myIdentity}`;
+                    const ptRes = await LoveCommon.awardPoints(myIdentity, rewardAmt, isCapsule ? '埋下时光胶囊' : '写下悄悄话', {
+                        dedupeKey,
+                        token: GITHUB_TOKEN
+                    });
+                    const bonusTip = (ptRes.ok && !ptRes.skipped) ? ` (+${rewardAmt}积分 ✨)` : '';
+                    showToast((isCapsule ? "时光胶囊已埋下！🕰️" : "悄悄话保存成功！📔") + bonusTip);
                     input.value = "";
                     document.getElementById('capsuleToggle').checked = false;
                     toggleCapsuleUI();

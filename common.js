@@ -11,6 +11,8 @@
     const TOKEN_KEY = 'loveGacha_githubToken';
     const IDENTITY_KEY = 'loveGacha_myIdentity';
     const ETAG_CACHE_PREFIX = 'lp_etag_v1:';
+    const WALLET_CACHE_PREFIX = 'lp_wallet_cache_v1:';
+    const INDEX_DIRTY_KEY = 'lp_index_dirty_at';
 
     const toastTimers = typeof WeakMap !== 'undefined' ? new WeakMap() : new Map();
     let uploadLockCount = 0;
@@ -453,6 +455,7 @@
                 return { ok: false, status: res.status };
             }
             const resJson = await res.json();
+            markIndexDirty();
             return {
                 ok: true,
                 status: res.status,
@@ -508,6 +511,78 @@
         return identity === '哼哼' ? 'data/hck.json' : 'data/qck.json';
     }
 
+    function getCachedWallet(identity) {
+        const id = identity || getIdentity();
+        if (!id) return null;
+        try {
+            const raw = localStorage.getItem(WALLET_CACHE_PREFIX + id);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function setCachedWallet(identity, walletObj) {
+        const id = identity || getIdentity();
+        if (!id || !walletObj || typeof walletObj !== 'object') return;
+        try {
+            const existing = getCachedWallet(id) || {};
+            const merged = Object.assign({}, existing, walletObj, { _cachedAt: Date.now() });
+            localStorage.setItem(WALLET_CACHE_PREFIX + id, JSON.stringify(merged));
+            if (id === getIdentity()) {
+                updatePointsBadgesDom(Number(merged.points || 0));
+            }
+        } catch (e) {}
+    }
+
+    function getCachedPoints(identity) {
+        const w = getCachedWallet(identity);
+        if (!w || typeof w.points !== 'number') {
+            return w && w.points !== undefined ? Number(w.points) : null;
+        }
+        return w.points;
+    }
+
+    function markIndexDirty() {
+        try {
+            localStorage.setItem(INDEX_DIRTY_KEY, String(Date.now()));
+        } catch (e) {}
+    }
+
+    function updatePointsBadgesDom(points, delta) {
+        if (typeof document === 'undefined') return;
+        const val = Number.isFinite(Number(points)) ? Number(points) : null;
+        const dockPts = document.getElementById('lpDockPoints');
+        if (dockPts && val !== null) dockPts.innerText = String(val);
+        document.querySelectorAll('[data-lp-points]').forEach((el) => {
+            if (val !== null) el.innerText = String(val);
+        });
+        if (typeof delta === 'number' && delta !== 0) {
+            const dockBtn = document.getElementById('lpDockPointsBtn');
+            if (dockBtn) {
+                const pop = document.createElement('span');
+                pop.className = 'lp-pts-pop ' + (delta > 0 ? 'pos' : 'neg');
+                pop.innerText = (delta > 0 ? '+' : '') + delta + '分';
+                dockBtn.appendChild(pop);
+                setTimeout(() => { if (pop.parentNode) pop.parentNode.removeChild(pop); }, 1650);
+            }
+        }
+    }
+
+    async function syncWalletPoints(identity) {
+        const id = identity || getIdentity();
+        const tk = getToken();
+        if (!id || !tk) return null;
+        const res = await fetchJson(getWalletFile(id), { token: tk, useEtagCache: true });
+        if (res && res.ok && res.data) {
+            setCachedWallet(id, res.data);
+            return Number(res.data.points || 0);
+        }
+        return getCachedPoints(id);
+    }
+
     async function awardPoints(identity, delta, reason, { dedupeKey, token, silent = true, loadingText } = {}) {
         if (!identity || (identity !== '哼哼' && identity !== '亲亲')) {
             return { ok: false, aborted: true, reason: 'invalid_identity' };
@@ -557,6 +632,18 @@
         });
 
         if (skippedFlag) return { ok: true, skipped: true };
+        if (res && res.ok && res.data) {
+            setCachedWallet(identity, res.data);
+            markIndexDirty();
+            if (identity === getIdentity()) {
+                updatePointsBadgesDom(res.data.points, numDelta);
+            }
+            if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+                window.dispatchEvent(new CustomEvent('lp:points-changed', {
+                    detail: { identity, delta: numDelta, points: res.data.points, reason }
+                }));
+            }
+        }
         return res;
     }
 
@@ -566,6 +653,149 @@
         const r1 = await awardPoints('哼哼', delta, reason, { dedupeKey: k1, token, silent, loadingText });
         const r2 = await awardPoints('亲亲', delta, reason, { dedupeKey: k2, token, silent, loadingText });
         return { ok: r1.ok && r2.ok, heng: r1, qin: r2 };
+    }
+
+    // ================= 6. 子页面通用底部快捷传送门 =================
+    const SUBPAGE_ITEMS = [
+        { key: 'index', file: 'index.html', icon: '🏠', name: '秘密基地' },
+        { key: 'diary', file: 'diary.html', icon: '💌', name: '悄悄话' },
+        { key: 'photowall', file: 'photowall.html', icon: '🖼️', name: '照片墙' },
+        { key: 'travel', file: 'travel.html', icon: '🗺️', name: '旅游足迹' },
+        { key: 'djs', file: 'djs.html', icon: '⏳', name: '纪念馆' },
+        { key: 'hehao', file: 'hehao.html', icon: '🕊️', name: '和好急救' },
+        { key: 'task', file: 'task.html', icon: '📖', name: '每日任务' },
+        { key: 'shop', file: 'shop.html', icon: '🛍️', name: '心愿商城' },
+        { key: 'pet', file: 'pet.html', icon: '🐾', name: '养儿子' }
+    ];
+
+    function getCurrentPageFile() {
+        if (typeof window === 'undefined' || !window.location) return '';
+        const p = window.location.pathname || '';
+        const seg = p.split('/').pop() || '';
+        return seg.toLowerCase();
+    }
+
+    function readPendingBadgeMap(identity) {
+        const map = {};
+        let totalOther = 0;
+        if (!identity) return { map, totalOther };
+        try {
+            const raw = localStorage.getItem(`loveGacha_pendingCache_${identity}`);
+            if (!raw) return { map, totalOther };
+            const parsed = JSON.parse(raw);
+            const items = Array.isArray(parsed && parsed.items) ? parsed.items : [];
+            const curFile = getCurrentPageFile();
+            const curKey = curFile.replace('.html', '');
+            items.forEach((it) => {
+                if (!it || !it.cardKey) return;
+                const pri = it.cardPriority || 10;
+                if (!map[it.cardKey] || pri > map[it.cardKey].pri) {
+                    map[it.cardKey] = { text: it.cardBadgeText || it.tagText || '待办', pri };
+                }
+                if (it.cardKey !== curKey) totalOther++;
+            });
+        } catch (e) {}
+        return { map, totalOther };
+    }
+
+    function closeQuickNav() {
+        if (typeof document === 'undefined') return;
+        const ov = document.getElementById('lpQuickNavModal');
+        if (ov) ov.classList.add('lp-hidden');
+    }
+
+    function openQuickNav() {
+        if (typeof document === 'undefined' || !document.body) return;
+        const identity = getIdentity();
+        const curFile = getCurrentPageFile();
+        const { map } = readPendingBadgeMap(identity);
+
+        let ov = document.getElementById('lpQuickNavModal');
+        if (!ov) {
+            ov = document.createElement('div');
+            ov.id = 'lpQuickNavModal';
+            ov.className = 'lp-nav-overlay lp-hidden';
+            ov.addEventListener('click', (e) => {
+                if (e.target === ov) closeQuickNav();
+            });
+            document.body.appendChild(ov);
+        }
+
+        const cardsHtml = SUBPAGE_ITEMS.map((item) => {
+            const isCur = curFile === item.file;
+            const badge = map[item.key];
+            const subHtml = isCur
+                ? '<span class="lp-nav-sub">当前页</span>'
+                : (badge && badge.text ? `<span class="lp-nav-sub">${escapeHtml(badge.text)}</span>` : '');
+            return `<a href="${item.file}" class="lp-nav-card${isCur ? ' current' : ''}">` +
+                `<span class="lp-nav-icon">${item.icon}</span>` +
+                `<span class="lp-nav-name">${escapeHtml(item.name)}</span>` +
+                subHtml +
+                `</a>`;
+        }).join('');
+
+        ov.innerHTML =
+            '<div class="lp-nav-sheet">' +
+                '<div class="lp-nav-header">' +
+                    '<h3 class="lp-nav-title">🧭 基地快捷传送门</h3>' +
+                    '<button type="button" class="lp-nav-close" id="lpQuickNavCloseBtn">✕</button>' +
+                '</div>' +
+                `<div class="lp-nav-grid">${cardsHtml}</div>` +
+                '<div class="lp-nav-footer">' +
+                    '<a href="shop.html?tab=arcade" class="lp-nav-action spend">🎁 盲盒/花积分</a>' +
+                    '<a href="index.html?modal=points" class="lp-nav-action earn">🪙 赚分清单</a>' +
+                '</div>' +
+            '</div>';
+
+        const closeBtn = document.getElementById('lpQuickNavCloseBtn');
+        if (closeBtn) closeBtn.addEventListener('click', closeQuickNav);
+        ov.classList.remove('lp-hidden');
+    }
+
+    function initSubpageDock() {
+        if (typeof document === 'undefined' || !document.body) return;
+        const curFile = getCurrentPageFile();
+        if (!curFile || curFile === 'index.html') return;
+        const isKnownSubpage = SUBPAGE_ITEMS.some((it) => it.key !== 'index' && it.file === curFile);
+        if (!isKnownSubpage) return;
+        const token = getToken();
+        const identity = getIdentity();
+        if (!token || (identity !== '哼哼' && identity !== '亲亲')) return;
+        if (document.getElementById('lpSubpageDock')) return;
+
+        const { totalOther } = readPendingBadgeMap(identity);
+        const cachedPts = getCachedPoints(identity);
+
+        const dock = document.createElement('footer');
+        dock.id = 'lpSubpageDock';
+        dock.className = 'lp-sub-dock';
+        dock.innerHTML =
+            '<a href="index.html" class="lp-dock-btn lp-dock-home">' +
+                '<span>🏠</span><span>首页</span>' +
+                `<span id="lpDockHomeBadge" class="lp-dock-badge${totalOther > 0 ? '' : ' lp-hidden'}">${totalOther > 9 ? '9+' : totalOther}</span>` +
+            '</a>' +
+            '<a href="shop.html" id="lpDockPointsBtn" class="lp-dock-btn lp-dock-pts">' +
+                '<span>🪙</span>' +
+                `<span id="lpDockPoints">${cachedPts !== null ? cachedPts : '--'}</span>` +
+                '<span>分 · 商城</span>' +
+            '</a>' +
+            '<button type="button" id="lpDockNavBtn" class="lp-dock-btn lp-dock-nav">' +
+                '<span>🧭</span><span>传送门</span>' +
+            '</button>';
+
+        document.body.appendChild(dock);
+        const navBtn = document.getElementById('lpDockNavBtn');
+        if (navBtn) navBtn.addEventListener('click', openQuickNav);
+
+        if (typeof window !== 'undefined') {
+            window.addEventListener('lp:points-changed', (ev) => {
+                if (ev && ev.detail && ev.detail.identity === getIdentity()) {
+                    const p = document.getElementById('lpDockPoints');
+                    if (p) p.innerText = String(ev.detail.points);
+                }
+            });
+        }
+        syncWalletPoints(identity).catch(() => {});
     }
 
     global.LoveCommon = {
@@ -597,15 +827,26 @@
         putJson,
         mutateJson,
         getWalletFile,
+        getCachedWallet,
+        setCachedWallet,
+        getCachedPoints,
+        markIndexDirty,
+        syncWalletPoints,
         awardPoints,
-        awardBothPoints
+        awardBothPoints,
+        openQuickNav,
+        closeQuickNav
     };
 
     if (typeof document !== 'undefined') {
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', initStandaloneLinks);
-        } else {
+        const onReady = () => {
             initStandaloneLinks();
+            initSubpageDock();
+        };
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', onReady);
+        } else {
+            onReady();
         }
         if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && navigator.serviceWorker) {
             window.addEventListener('load', () => {

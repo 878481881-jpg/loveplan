@@ -288,6 +288,10 @@
 
         document.addEventListener('DOMContentLoaded', async function() {
             loadLocalCache();
+            try {
+                const initTab = new URLSearchParams(window.location.search).get('tab');
+                if (['draw', 'calendar', 'diy'].includes(initTab)) switchTab(initTab);
+            } catch (e) {}
             renderUI();
             renderCalendar();
             await fetchAllData(false, true);
@@ -713,6 +717,17 @@
                     if (duoRes.ok && (!duoRes.heng.skipped || !duoRes.qin.skipped)) {
                         toastText = "💞 双人默契达成！各自再获 +3 加成积分！";
                     }
+                    const streak = computeDuoStreak();
+                    if (streak === 3 || streak === 7) {
+                        const sBonus = streak === 7 ? 10 : 5;
+                        const sRes = await LoveCommon.awardBothPoints(sBonus, `双人任务连续 ${streak} 天打卡里程碑`, {
+                            dedupeKey: `task_streak_${today}_${streak}`,
+                            token: GITHUB_TOKEN
+                        });
+                        if (sRes.ok && (!sRes.heng.skipped || !sRes.qin.skipped)) {
+                            toastText = `🔥 双人连续 ${streak} 天打卡达成！各自额外 +${sBonus} 积分！`;
+                        }
+                    }
                 }
                 showToast(toastText);
             } else {
@@ -980,7 +995,12 @@
                 dataTasks = Array.isArray(res.data) ? res.data : dataTasks;
                 document.getElementById('poolTextInput').value = '';
                 document.getElementById('poolCountLabel').innerText = dataTasks.length;
-                showToast("🎉 已补充进常规任务卡池！");
+                const todayStr = getTodayStr();
+                const ptRes = await LoveCommon.awardPoints(myIdentity, 1, '补充日常心动任务池', {
+                    dedupeKey: `task_pool_${todayStr}_${myIdentity}`,
+                    token: GITHUB_TOKEN
+                });
+                showToast(ptRes.ok && !ptRes.skipped ? "🎉 已补充进常规任务卡池！奖励 +1 积分" : "🎉 已补充进常规任务卡池！");
             } else {
                 showToast("添加失败，请重试");
             }

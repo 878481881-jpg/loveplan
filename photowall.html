@@ -606,6 +606,15 @@
                 currentSha = res.sha;
                 photosData = res.data;
                 saveCache(photosData);
+                if (!wasLiked && target.uploader !== myIdentity) {
+                    const todayStr = LoveCommon.getLocalDateStr();
+                    LoveCommon.awardPoints(myIdentity, 1, '点赞TA的回忆照片', {
+                        dedupeKey: `photo_like_${todayStr}_${myIdentity}`,
+                        token
+                    }).then((ptRes) => {
+                        if (ptRes && ptRes.ok && !ptRes.skipped) showToast('❤️ 点赞甜蜜瞬间 +1 积分');
+                    }).catch(() => {});
+                }
             } else {
                 // 回滚本地点赞状态与数量
                 if (wasLiked) myLikes.add(String(photoId));
@@ -1268,6 +1277,12 @@
         // ====== 初始化与可见性轮询 ======
         loadLocalLikes();
         loadCache();
+        try {
+            const params = new URLSearchParams(window.location.search);
+            const initFilter = params.get('filter');
+            if (initFilter) setFilter(initFilter);
+            if (params.get('action') === 'upload') openUploadModal();
+        } catch (e) {}
         loadPhotos(false);
 
         setInterval(() => {

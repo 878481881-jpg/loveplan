@@ -1824,6 +1824,12 @@
                 refreshAllViews();
                 scheduleIdle(() => loadVisitedProvincesCityGeo(), 200);
             }
+            try {
+                const params = new URLSearchParams(window.location.search);
+                const initTab = params.get('tab');
+                if (['map', 'wall', 'upload'].includes(initTab)) switchMainTab(initTab);
+                if (params.get('modal') === 'wishlist') openWishlistModal();
+            } catch (e) {}
             startPolling();
         });
 
@@ -4079,6 +4085,7 @@
 
                 const normCity = normalizeCityName(city);
                 const wasProvVisited = isProvinceVisited(province);
+                const wasCityVisited = isCityVisited(city);
                 const wasWished = getWishlistSet().has(normCity);
 
                 const newPost = {
@@ -4109,15 +4116,35 @@
                 }, `Check-in ${city}`);
 
                 if (upRes.ok) {
+                    const todayStr = LoveCommon.getLocalDateStr();
+                    const bonusMsgs = [];
                     if (!wasProvVisited && province) {
                         LoveCommon.awardBothPoints(5, `首次点亮「${province}」旅行足迹`, {
                             dedupeKey: `travel_prov_${province}`,
                             token: GITHUB_TOKEN
                         }).catch(() => {});
+                        bonusMsgs.push('新省双方+5分');
                     }
-                    const tipExtra = wasWished
-                        ? '（已自动从想去清单打卡圆梦 🎉）'
-                        : (!wasProvVisited ? '（首次点亮新省份，双方各 +5 积分 ✨）' : '');
+                    if (!wasCityVisited && normCity) {
+                        LoveCommon.awardBothPoints(3, `首次点亮「${city}」城市足迹`, {
+                            dedupeKey: `travel_city_${normCity}`,
+                            token: GITHUB_TOKEN
+                        }).catch(() => {});
+                        bonusMsgs.push('新城双方+3分');
+                    }
+                    if (wasWished && normCity) {
+                        LoveCommon.awardBothPoints(3, `圆梦想去城市「${city}」`, {
+                            dedupeKey: `travel_wish_${normCity}`,
+                            token: GITHUB_TOKEN
+                        }).catch(() => {});
+                        bonusMsgs.push('圆梦双方+3分');
+                    }
+                    LoveCommon.awardPoints(myIdentity, 2, `发布「${city}」旅行打卡`, {
+                        dedupeKey: `travel_post_${todayStr}_${myIdentity}`,
+                        token: GITHUB_TOKEN
+                    }).catch(() => {});
+                    bonusMsgs.push('打卡+2分');
+                    const tipExtra = bonusMsgs.length ? `（${bonusMsgs.join(' · ')} ✨）` : '';
                     showToast(`🎉 成功点亮【${city}】(${uploadedImages.length}张照片)${tipExtra}`);
                     clearImage();
                     selectedUploadTags = [];
@@ -4199,7 +4226,16 @@
 
             if (upRes.ok) {
                 syncLikeViews();
-                showToast(alreadyLiked ? "已取消喜欢 🤍" : "喜欢 +1 ❤️");
+                let likeTip = alreadyLiked ? "已取消喜欢 🤍" : "喜欢 +1 ❤️";
+                if (!alreadyLiked) {
+                    const todayStr = LoveCommon.getLocalDateStr();
+                    const ptRes = await LoveCommon.awardPoints(myIdentity, 1, '点赞旅行手账', {
+                        dedupeKey: `travel_like_${todayStr}_${myIdentity}`,
+                        token: GITHUB_TOKEN
+                    });
+                    if (ptRes.ok && !ptRes.skipped) likeTip = "喜欢 +1 ❤️ (奖励 +1 积分)";
+                }
+                showToast(likeTip);
             } else {
                 post.likes = Math.max(0, (post.likes || 0) - delta);
                 if (alreadyLiked) localLikes.push(postId);
