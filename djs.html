@@ -1264,57 +1264,64 @@
             if (!descInput) { showToast('📝', '请简述一下事件内容'); return; }
             if (!GITHUB_TOKEN) { showToast('🔐', '未配置 Token'); return; }
 
+            if (btn.disabled) return;
             btn.innerText = '正在封存...'; btn.disabled = true;
-            let photoUrl = dagExistingPhotoUrl || null;
+            LoveCommon.showUploading('正在封存恋爱档案...');
+            try {
+                let photoUrl = dagExistingPhotoUrl || null;
 
-            if (dagPendingPhotoFile) {
-                try {
-                    const comp = await LoveCommon.compressImageFile(dagPendingPhotoFile, { maxDim: 1600, quality: 0.82 });
-                    photoUrl = await uploadFirstMedia(comp.base64, 'jpg', 'firsttimes', 'dag');
-                } catch (e) {
-                    showToast('❌', '照片上传失败');
-                    btn.innerHTML = editingDagEventId ? '保存修改 ✨' : '封存入档 📦';
-                    btn.disabled = false;
-                    return;
-                }
-            }
-
-            const targetId = editingDagEventId;
-            const happenTs = new Date(timeInput).getTime();
-            const res = await LoveCommon.mutateJson(FILE_DAG, (draft) => {
-                if (!Array.isArray(draft.events)) draft.events = [];
-                if (targetId) {
-                    const ev = draft.events.find(e => e.id === targetId);
-                    if (ev) {
-                        ev.title = titleInput;
-                        ev.happenTime = happenTs;
-                        ev.type = dagNewEventCategory;
-                        ev.stars = dagNewEventStars;
-                        ev.description = descInput;
-                        if (photoUrl) ev.photoUrl = photoUrl;
-                        else delete ev.photoUrl;
+                if (dagPendingPhotoFile) {
+                    try {
+                        LoveCommon.updateUploading('正在上传档案照片...');
+                        const comp = await LoveCommon.compressImageFile(dagPendingPhotoFile, { maxDim: 1600, quality: 0.82 });
+                        photoUrl = await uploadFirstMedia(comp.base64, 'jpg', 'firsttimes', 'dag');
+                    } catch (e) {
+                        showToast('❌', '照片上传失败');
+                        btn.innerHTML = editingDagEventId ? '保存修改 ✨' : '封存入档 📦';
+                        return;
                     }
-                } else {
-                    const item = {
-                        id: Date.now(), title: titleInput, happenTime: happenTs, createTime: Date.now(),
-                        creator: myIdentity, type: dagNewEventCategory, stars: dagNewEventStars, description: descInput, reflections: {}
-                    };
-                    if (photoUrl) item.photoUrl = photoUrl;
-                    draft.events.unshift(item);
                 }
-                return draft;
-            }, { token: GITHUB_TOKEN, defaultValue: { events: [] }, message: targetId ? `Edit archive ${targetId}` : 'Add archive event' });
 
-            btn.disabled = false;
-            if (res.ok) {
-                dagData = res.data;
-                try { localStorage.setItem(CACHE_DAG_KEY, JSON.stringify(dagData)); } catch (e) {}
-                cancelEditDagEvent();
-                showToast('🎉', targetId ? '档案已更新！' : '档案封存成功！');
-                setTimeout(() => switchDagSubTab('archive'), 400);
-            } else {
-                btn.innerHTML = targetId ? '保存修改 ✨' : '封存入档 📦';
-                showToast('❌', '保存失败，请检查网络重试');
+                const targetId = editingDagEventId;
+                const happenTs = new Date(timeInput).getTime();
+                LoveCommon.updateUploading('正在同步档案列表...');
+                const res = await LoveCommon.mutateJson(FILE_DAG, (draft) => {
+                    if (!Array.isArray(draft.events)) draft.events = [];
+                    if (targetId) {
+                        const ev = draft.events.find(e => e.id === targetId);
+                        if (ev) {
+                            ev.title = titleInput;
+                            ev.happenTime = happenTs;
+                            ev.type = dagNewEventCategory;
+                            ev.stars = dagNewEventStars;
+                            ev.description = descInput;
+                            if (photoUrl) ev.photoUrl = photoUrl;
+                            else delete ev.photoUrl;
+                        }
+                    } else {
+                        const item = {
+                            id: Date.now(), title: titleInput, happenTime: happenTs, createTime: Date.now(),
+                            creator: myIdentity, type: dagNewEventCategory, stars: dagNewEventStars, description: descInput, reflections: {}
+                        };
+                        if (photoUrl) item.photoUrl = photoUrl;
+                        draft.events.unshift(item);
+                    }
+                    return draft;
+                }, { token: GITHUB_TOKEN, silent: true, defaultValue: { events: [] }, message: targetId ? `Edit archive ${targetId}` : 'Add archive event' });
+
+                if (res.ok) {
+                    dagData = res.data;
+                    try { localStorage.setItem(CACHE_DAG_KEY, JSON.stringify(dagData)); } catch (e) {}
+                    cancelEditDagEvent();
+                    showToast('🎉', targetId ? '档案已更新！' : '档案封存成功！');
+                    setTimeout(() => switchDagSubTab('archive'), 400);
+                } else {
+                    btn.innerHTML = targetId ? '保存修改 ✨' : '封存入档 📦';
+                    showToast('❌', '保存失败，请检查网络重试');
+                }
+            } finally {
+                btn.disabled = false;
+                LoveCommon.hideUploading();
             }
         }
 
@@ -1490,6 +1497,7 @@
                         const pct = Math.floor((ev.loaded / ev.total) * 100);
                         document.getElementById('firstProgressBar').style.width = pct + '%';
                         document.getElementById('firstProgressText').innerText = pct + '%';
+                        LoveCommon.updateUploading(null, null, pct);
                     }
                 };
                 xhr.onload = function() {
@@ -1572,21 +1580,27 @@
             const btn = document.getElementById('firstSubmitBtn');
             const progC = document.getElementById('firstProgressContainer');
             const progT = document.getElementById('firstProgressTitle');
+            if (btn.disabled) return;
             btn.disabled = true; btn.classList.add('opacity-50');
+            LoveCommon.showUploading('正在保存第一次回忆...');
             try {
                 let thumbUrl = null, imgUrl = null;
                 if (firstImageBase64) {
                     progC.classList.remove('hidden');
                     btn.innerText = '压缩图片中...';
+                    LoveCommon.updateUploading('正在压缩回忆照片...');
                     const thumbB64 = await generateFirstThumb(firstImageDataUrl);
                     btn.innerText = '上传缩略图中...'; progT.innerText = '🚀 正在上传缩略图...';
+                    LoveCommon.updateUploading('正在上传缩略图...', '请勿重复点击~', 0);
                     thumbUrl = await uploadFirstMedia(thumbB64, 'jpg', 'firsttimes', 'thumb');
                     btn.innerText = '上传原图中...'; progT.innerText = '🚀 正在上传高清原图...';
+                    LoveCommon.updateUploading('正在上传高清原图...', '请勿重复点击~', 0);
                     document.getElementById('firstProgressBar').style.width = '0%';
                     document.getElementById('firstProgressText').innerText = '0%';
                     imgUrl = await uploadFirstMedia(firstImageBase64, firstImageExt, 'firsttimes', 'origin');
                 }
                 btn.innerText = '正在同步数据...';
+                LoveCommon.updateUploading('正在同步云端清单...');
                 const targetId = editingFirstId;
                 const upRes = await LoveCommon.mutateJson(FILE_FIRST_EVENTS, (draft) => {
                     if (!Array.isArray(draft.events)) draft.events = [];
@@ -1600,7 +1614,7 @@
                         draft.events.push({ id: Date.now(), date: dateStr, title, detail, uploader: myIdentity, url: imgUrl, thumbUrl, timestamp: Date.now() });
                     }
                     return draft;
-                }, { token: GITHUB_TOKEN, defaultValue: { events: [] }, message: targetId ? `Edit first time ${targetId}` : `Add first time ${title}` });
+                }, { token: GITHUB_TOKEN, silent: true, defaultValue: { events: [] }, message: targetId ? `Edit first time ${targetId}` : `Add first time ${title}` });
 
                 if (upRes.ok) {
                     firstEventsData = upRes.data;
@@ -1613,6 +1627,7 @@
                 }
             } catch (e) { showToast('❌', '保存失败，请检查网络'); }
             finally {
+                LoveCommon.hideUploading();
                 btn.innerHTML = editingFirstId ? '保存修改 ✨' : '发布回忆 🚀';
                 btn.disabled = false; btn.classList.remove('opacity-50'); progC.classList.add('hidden');
             }

@@ -906,23 +906,26 @@
             const msg = document.getElementById('giftPointsMsg').value.trim();
             if (isNaN(amt) || amt <= 0 || amt > myData.points) return showToast("请输入有效的赠送积分数");
             isBusy = true;
-            const deductRes = await LoveCommon.awardPoints(myIdentity, -amt, `给${partnerIdentity}发积分红包${msg ? '：' + msg : ''}`, { token: GITHUB_TOKEN });
-            if (!deductRes.ok) {
+            LoveCommon.showUploading('正在发送积分红包...');
+            try {
+                const deductRes = await LoveCommon.awardPoints(myIdentity, -amt, `给${partnerIdentity}发积分红包${msg ? '：' + msg : ''}`, { token: GITHUB_TOKEN });
+                if (!deductRes.ok) {
+                    return showToast("转出失败，请检查积分或网络");
+                }
+                const addRes = await LoveCommon.awardPoints(partnerIdentity, amt, `收到${myIdentity}积分红包${msg ? '：' + msg : ''}`, { token: GITHUB_TOKEN });
+                if (!addRes.ok) {
+                    await LoveCommon.awardPoints(myIdentity, amt, `红包退回`, { token: GITHUB_TOKEN });
+                    return showToast("对方入账失败，积分已退回");
+                }
+                myData = normalizeWallet(deductRes.data);
+                partnerData = normalizeWallet(addRes.data);
+                closeModal('giftPointsModal', 'giftPointsModalContent');
+                renderAll();
+                showToast(`🧧 已向 ${partnerIdentity} 送出 ${amt} 积分！`);
+            } finally {
                 isBusy = false;
-                return showToast("转出失败，请检查积分或网络");
+                LoveCommon.hideUploading();
             }
-            const addRes = await LoveCommon.awardPoints(partnerIdentity, amt, `收到${myIdentity}积分红包${msg ? '：' + msg : ''}`, { token: GITHUB_TOKEN });
-            if (!addRes.ok) {
-                await LoveCommon.awardPoints(myIdentity, amt, `红包退回`, { token: GITHUB_TOKEN });
-                isBusy = false;
-                return showToast("对方入账失败，积分已退回");
-            }
-            myData = normalizeWallet(deductRes.data);
-            partnerData = normalizeWallet(addRes.data);
-            isBusy = false;
-            closeModal('giftPointsModal', 'giftPointsModalContent');
-            renderAll();
-            showToast(`🧧 已向 ${partnerIdentity} 送出 ${amt} 积分！`);
         }
 
         function openHistoryModal() {

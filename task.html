@@ -584,55 +584,60 @@
 
             const weekKey = getWeekKey();
             const isFree = myData.weeklyRerollWeek !== weekKey;
+            if (isLoading) return;
             if (!isFree && !confirm('本周免费换卡已用完，本次换一张需要消耗 2 积分，确定吗？')) return;
 
-            if (!isFree) {
-                const pay = await LoveCommon.awardPoints(myIdentity, -2, '心动任务换一张', { token: GITHUB_TOKEN });
-                if (!pay.ok) return showToast(pay.reason === 'insufficient_points' ? '🪙 积分不足 2 分！' : '扣分失败，请重试');
-            }
-
             isLoading = true;
-            await fetchAllData(true, true);
-            if (dataTasks.length === 0) {
-                if (!isFree) await LoveCommon.awardPoints(myIdentity, 2, '卡池为空退回换卡积分', { token: GITHUB_TOKEN });
+            LoveCommon.showUploading('正在更换今日心动任务...');
+            try {
+                if (!isFree) {
+                    const pay = await LoveCommon.awardPoints(myIdentity, -2, '心动任务换一张', { token: GITHUB_TOKEN });
+                    if (!pay.ok) return showToast(pay.reason === 'insufficient_points' ? '🪙 积分不足 2 分！' : '扣分失败，请重试');
+                }
+
+                await fetchAllData(true, true);
+                if (dataTasks.length === 0) {
+                    if (!isFree) await LoveCommon.awardPoints(myIdentity, 2, '卡池为空退回换卡积分', { token: GITHUB_TOKEN });
+                    return showToast("常规卡池空啦，没法换下一张咯~");
+                }
+
+                const newPick = JSON.parse(JSON.stringify(dataTasks[Math.floor(Math.random() * dataTasks.length)]));
+                newPick.myTaskCompleted = false;
+                newPick.secretMessage = "";
+
+                const myPath = myIdentity === '哼哼' ? FILE_H : FILE_Q;
+                const up = await LoveCommon.mutateJson(myPath, (draft) => {
+                    draft[today] = newPick;
+                    if (isFree) draft.weeklyRerollWeek = weekKey;
+                    return draft;
+                }, { token: GITHUB_TOKEN, silent: true, message: `Reroll task ${today}` });
+
+                if (up.ok) {
+                    if (myIdentity === '哼哼') dataH = up.data; else dataQ = up.data;
+                    saveLocalCache();
+                    // 换回旧常规任务、移除新抽常规任务
+                    await LoveCommon.mutateJson(FILE_TASKS, (poolDraft) => {
+                        const arr = Array.isArray(poolDraft) ? poolDraft : [];
+                        const idx = arr.findIndex(x => x.id === newPick.id && x.text === newPick.text);
+                        if (idx !== -1) arr.splice(idx, 1);
+                        if (!curTask.isDIY) {
+                            const ret = { id: curTask.id, category: curTask.category, emoji: curTask.emoji, text: curTask.text };
+                            arr.push(ret);
+                        }
+                        return { __useReturnData: true, data: arr };
+                    }, { token: GITHUB_TOKEN, silent: true, defaultValue: [], message: 'Swap rerolled task' });
+
+                    renderFlippedCard(newPick, false);
+                    renderUI();
+                    showToast(isFree ? "🔄 已使用本周免费重抽！" : "🔄 已消耗 2 积分换了一张新任务！");
+                } else {
+                    if (!isFree) await LoveCommon.awardPoints(myIdentity, 2, '换卡失败退回积分', { token: GITHUB_TOKEN });
+                    showToast("换卡失败，请重试");
+                }
+            } finally {
                 isLoading = false;
-                return showToast("常规卡池空啦，没法换下一张咯~");
+                LoveCommon.hideUploading();
             }
-
-            const newPick = JSON.parse(JSON.stringify(dataTasks[Math.floor(Math.random() * dataTasks.length)]));
-            newPick.myTaskCompleted = false;
-            newPick.secretMessage = "";
-
-            const myPath = myIdentity === '哼哼' ? FILE_H : FILE_Q;
-            const up = await LoveCommon.mutateJson(myPath, (draft) => {
-                draft[today] = newPick;
-                if (isFree) draft.weeklyRerollWeek = weekKey;
-                return draft;
-            }, { token: GITHUB_TOKEN, message: `Reroll task ${today}` });
-
-            if (up.ok) {
-                if (myIdentity === '哼哼') dataH = up.data; else dataQ = up.data;
-                saveLocalCache();
-                // 换回旧常规任务、移除新抽常规任务
-                await LoveCommon.mutateJson(FILE_TASKS, (poolDraft) => {
-                    const arr = Array.isArray(poolDraft) ? poolDraft : [];
-                    const idx = arr.findIndex(x => x.id === newPick.id && x.text === newPick.text);
-                    if (idx !== -1) arr.splice(idx, 1);
-                    if (!curTask.isDIY) {
-                        const ret = { id: curTask.id, category: curTask.category, emoji: curTask.emoji, text: curTask.text };
-                        arr.push(ret);
-                    }
-                    return { __useReturnData: true, data: arr };
-                }, { token: GITHUB_TOKEN, defaultValue: [], message: 'Swap rerolled task' });
-
-                renderFlippedCard(newPick, false);
-                renderUI();
-                showToast(isFree ? "🔄 已使用本周免费重抽！" : "🔄 已消耗 2 积分换了一张新任务！");
-            } else {
-                if (!isFree) await LoveCommon.awardPoints(myIdentity, 2, '换卡失败退回积分', { token: GITHUB_TOKEN });
-                showToast("换卡失败，请重试");
-            }
-            isLoading = false;
         }
 
         function renderFlippedCard(task, animate) {
@@ -882,53 +887,55 @@
 
             const guaranteed = document.getElementById('diyGuaranteedCheck').checked;
             const btn = event.currentTarget;
-            const oldText = btn.innerHTML;
+            if (btn.disabled) return;
             btn.innerHTML = '塞入中...';
             btn.disabled = true;
+            LoveCommon.showUploading('正在存入专属愿望...');
 
-            if (guaranteed && !editingDiyId) {
-                const pay = await LoveCommon.awardPoints(myIdentity, -5, '偷塞愿望开启必中卡', { token: GITHUB_TOKEN });
-                if (!pay.ok) {
-                    btn.innerHTML = oldText;
-                    btn.disabled = false;
-                    return showToast(pay.reason === 'insufficient_points' ? '🪙 积分不足 5 分！' : '扣分失败，请重试');
+            try {
+                if (guaranteed && !editingDiyId) {
+                    const pay = await LoveCommon.awardPoints(myIdentity, -5, '偷塞愿望开启必中卡', { token: GITHUB_TOKEN });
+                    if (!pay.ok) {
+                        return showToast(pay.reason === 'insufficient_points' ? '🪙 积分不足 5 分！' : '扣分失败，请重试');
+                    }
                 }
-            }
 
-            const myPath = myIdentity === '哼哼' ? FILE_H : FILE_Q;
-            const targetId = editingDiyId;
-            const upRes = await LoveCommon.mutateJson(myPath, (draft) => {
-                if (!Array.isArray(draft['DIY_TASKS'])) draft['DIY_TASKS'] = [];
-                if (targetId) {
-                    const t = draft['DIY_TASKS'].find(x => x.id === targetId);
-                    if (t) { t.text = text; t.emoji = selectedDiyEmoji; }
+                const myPath = myIdentity === '哼哼' ? FILE_H : FILE_Q;
+                const targetId = editingDiyId;
+                const upRes = await LoveCommon.mutateJson(myPath, (draft) => {
+                    if (!Array.isArray(draft['DIY_TASKS'])) draft['DIY_TASKS'] = [];
+                    if (targetId) {
+                        const t = draft['DIY_TASKS'].find(x => x.id === targetId);
+                        if (t) { t.text = text; t.emoji = selectedDiyEmoji; }
+                    } else {
+                        draft['DIY_TASKS'].push({
+                            id: 'diy_' + Date.now(),
+                            category: "专属愿望",
+                            emoji: selectedDiyEmoji,
+                            text: text,
+                            guaranteed: !!guaranteed
+                        });
+                    }
+                    return draft;
+                }, { token: GITHUB_TOKEN, silent: true, message: targetId ? 'Edit DIY wish' : 'Add DIY wish' });
+
+                if (upRes.ok) {
+                    if (myIdentity === '哼哼') dataH = upRes.data; else dataQ = upRes.data;
+                    saveLocalCache();
+                    editingDiyId = null;
+                    input.value = '';
+                    document.getElementById('diyGuaranteedCheck').checked = false;
+                    renderDiyList();
+                    showToast(targetId ? "愿望已更新 ✨" : (guaranteed ? "🎯 必中愿望已放入卡池！" : "成功塞入愿望池！🤫"));
                 } else {
-                    draft['DIY_TASKS'].push({
-                        id: 'diy_' + Date.now(),
-                        category: "专属愿望",
-                        emoji: selectedDiyEmoji,
-                        text: text,
-                        guaranteed: !!guaranteed
-                    });
+                    if (guaranteed && !targetId) await LoveCommon.awardPoints(myIdentity, 5, '必中卡写入失败退回', { token: GITHUB_TOKEN });
+                    showToast("保存失败，请重试");
                 }
-                return draft;
-            }, { token: GITHUB_TOKEN, message: targetId ? 'Edit DIY wish' : 'Add DIY wish' });
-
-            if (upRes.ok) {
-                if (myIdentity === '哼哼') dataH = upRes.data; else dataQ = upRes.data;
-                saveLocalCache();
-                editingDiyId = null;
-                input.value = '';
-                document.getElementById('diyGuaranteedCheck').checked = false;
-                renderDiyList();
-                showToast(targetId ? "愿望已更新 ✨" : (guaranteed ? "🎯 必中愿望已放入卡池！" : "成功塞入愿望池！🤫"));
-            } else {
-                if (guaranteed && !targetId) await LoveCommon.awardPoints(myIdentity, 5, '必中卡写入失败退回', { token: GITHUB_TOKEN });
-                showToast("保存失败，请重试");
+            } finally {
+                LoveCommon.hideUploading();
+                btn.innerHTML = '悄悄放入卡池 ✨';
+                btn.disabled = false;
             }
-
-            btn.innerHTML = '悄悄放入卡池 ✨';
-            btn.disabled = false;
         }
 
         function editDiyWish(id) {

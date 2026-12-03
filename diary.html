@@ -808,75 +808,82 @@
             }
             if (isCapsule && !capsuleDate) { showToast("请选择时光胶囊的解锁日期"); return; }
 
+            if (btn.disabled) return;
             btn.innerText = "正在打包心意..."; btn.disabled = true;
+            LoveCommon.showUploading("正在发送悄悄话...");
             let uploadedImageUrl = null, uploadedAudioUrl = null;
 
-            if (currentImageBase64) {
-                btn.innerText = "正在上传照片 🖼️...";
-                uploadedImageUrl = await uploadMediaToGithub(currentImageBase64, 'jpg', 'picture');
-                if (!uploadedImageUrl) {
-                    showToast("照片上传失败，请检查网络或稍后重试");
-                    btn.innerHTML = "写进悄悄话本 ✍️"; btn.disabled = false;
-                    return;
+            try {
+                if (currentImageBase64) {
+                    btn.innerText = "正在上传照片 🖼️...";
+                    LoveCommon.updateUploading("正在上传照片 🖼️...");
+                    uploadedImageUrl = await uploadMediaToGithub(currentImageBase64, 'jpg', 'picture');
+                    if (!uploadedImageUrl) {
+                        showToast("照片上传失败，请检查网络或稍后重试");
+                        return;
+                    }
                 }
-            }
 
-            if (currentAudioBase64) {
-                btn.innerText = "正在上传语音 🎤...";
-                uploadedAudioUrl = await uploadMediaToGithub(currentAudioBase64, currentAudioExt, 'voice');
-                if (!uploadedAudioUrl) {
-                    showToast("语音上传失败，请检查网络或稍后重试");
-                    btn.innerHTML = "写进悄悄话本 ✍️"; btn.disabled = false;
-                    return;
+                if (currentAudioBase64) {
+                    btn.innerText = "正在上传语音 🎤...";
+                    LoveCommon.updateUploading("正在上传语音 🎤...");
+                    uploadedAudioUrl = await uploadMediaToGithub(currentAudioBase64, currentAudioExt, 'voice');
+                    if (!uploadedAudioUrl) {
+                        showToast("语音上传失败，请检查网络或稍后重试");
+                        return;
+                    }
                 }
+
+                const newEntry = {
+                    time: Date.now(),
+                    content: text,
+                    mood: currentMood,
+                    liked: false,
+                    reactions: {}
+                };
+                if (uploadedImageUrl) newEntry.image = uploadedImageUrl;
+                if (uploadedAudioUrl) newEntry.audio = uploadedAudioUrl;
+                if (replyQuote) newEntry.replyTo = replyQuote;
+                if (isCapsule) {
+                    const unlockDt = LoveCommon.parseLocalYMD(capsuleDate);
+                    newEntry.unlockTime = unlockDt ? unlockDt.getTime() : new Date(capsuleDate + 'T00:00:00').getTime();
+                    newEntry.opened = false;
+                }
+
+                const myPathRj = myIdentity === '哼哼' ? FILE_H_RJ : FILE_Q_RJ;
+                btn.innerText = "正在保存日记本 📔...";
+                LoveCommon.updateUploading("正在保存日记本 📔...");
+
+                const res = await LoveCommon.mutateJson(myPathRj, (draft) => {
+                    if (!Array.isArray(draft.diaries)) draft.diaries = [];
+                    draft.diaries.unshift(newEntry);
+                    return draft;
+                }, { token: GITHUB_TOKEN, silent: true, defaultValue: { diaries: [] }, message: `Add diary entry by ${myIdentity}` });
+
+                if (res.ok) {
+                    if (myIdentity === '哼哼') dataHRj = res.data; else dataQRj = res.data;
+                    try {
+                        localStorage.setItem(CACHE_H_KEY, JSON.stringify(dataHRj));
+                        localStorage.setItem(CACHE_Q_KEY, JSON.stringify(dataQRj));
+                        localStorage.removeItem(DRAFT_KEY);
+                    } catch (e) {}
+                    showToast(isCapsule ? "时光胶囊已埋下！🕰️" : "悄悄话保存成功！📔");
+                    input.value = "";
+                    document.getElementById('capsuleToggle').checked = false;
+                    toggleCapsuleUI();
+                    currentMood = 'happy';
+                    initMoodSelector();
+                    clearImage();
+                    clearAudio();
+                    clearReplyQuote();
+                    renderDiaryUI(false);
+                } else {
+                    showToast("保存日记失败，请稍后重试");
+                }
+            } finally {
+                LoveCommon.hideUploading();
+                btn.innerHTML = "写进悄悄话本 ✍️"; btn.disabled = false;
             }
-
-            const newEntry = {
-                time: Date.now(),
-                content: text,
-                mood: currentMood,
-                liked: false,
-                reactions: {}
-            };
-            if (uploadedImageUrl) newEntry.image = uploadedImageUrl;
-            if (uploadedAudioUrl) newEntry.audio = uploadedAudioUrl;
-            if (replyQuote) newEntry.replyTo = replyQuote;
-            if (isCapsule) {
-                const unlockDt = LoveCommon.parseLocalYMD(capsuleDate);
-                newEntry.unlockTime = unlockDt ? unlockDt.getTime() : new Date(capsuleDate + 'T00:00:00').getTime();
-                newEntry.opened = false;
-            }
-
-            const myPathRj = myIdentity === '哼哼' ? FILE_H_RJ : FILE_Q_RJ;
-            btn.innerText = "正在保存日记本 📔...";
-
-            const res = await LoveCommon.mutateJson(myPathRj, (draft) => {
-                if (!Array.isArray(draft.diaries)) draft.diaries = [];
-                draft.diaries.unshift(newEntry);
-                return draft;
-            }, { token: GITHUB_TOKEN, defaultValue: { diaries: [] }, message: `Add diary entry by ${myIdentity}` });
-
-            if (res.ok) {
-                if (myIdentity === '哼哼') dataHRj = res.data; else dataQRj = res.data;
-                try {
-                    localStorage.setItem(CACHE_H_KEY, JSON.stringify(dataHRj));
-                    localStorage.setItem(CACHE_Q_KEY, JSON.stringify(dataQRj));
-                    localStorage.removeItem(DRAFT_KEY);
-                } catch (e) {}
-                showToast(isCapsule ? "时光胶囊已埋下！🕰️" : "悄悄话保存成功！📔");
-                input.value = "";
-                document.getElementById('capsuleToggle').checked = false;
-                toggleCapsuleUI();
-                currentMood = 'happy';
-                initMoodSelector();
-                clearImage();
-                clearAudio();
-                clearReplyQuote();
-                renderDiaryUI(false);
-            } else {
-                showToast("保存日记失败，请稍后重试");
-            }
-            btn.innerHTML = "写进悄悄话本 ✍️"; btn.disabled = false;
         }
 
         function showRandomMemory() {

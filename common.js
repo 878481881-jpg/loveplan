@@ -13,6 +13,105 @@
     const ETAG_CACHE_PREFIX = 'lp_etag_v1:';
 
     const toastTimers = typeof WeakMap !== 'undefined' ? new WeakMap() : new Map();
+    let uploadLockCount = 0;
+
+    function hasOtherBlockingOverlay() {
+        if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return false;
+        const waitEl = document.getElementById('waitingModal');
+        const checkInEl = document.getElementById('autoCheckInLoadingOverlay');
+        return Boolean(
+            (waitEl && waitEl.classList && !waitEl.classList.contains('hidden')) ||
+            (checkInEl && checkInEl.classList && !checkInEl.classList.contains('hidden'))
+        );
+    }
+
+    function ensureUploadModal() {
+        if (typeof document === 'undefined' || !document.body || typeof document.createElement !== 'function') return null;
+        let modal = document.getElementById('lpUploadModal');
+        if (modal) return modal;
+        modal = document.createElement('div');
+        modal.id = 'lpUploadModal';
+        modal.className = 'lp-upload-overlay lp-hidden';
+        modal.setAttribute('role', 'alertdialog');
+        modal.setAttribute('aria-busy', 'true');
+        modal.setAttribute('aria-live', 'polite');
+        modal.innerHTML =
+            '<div class="lp-upload-card">' +
+                '<div class="lp-upload-spinner-wrap">' +
+                    '<div class="lp-upload-spinner"></div>' +
+                    '<span class="lp-upload-icon">☁️</span>' +
+                '</div>' +
+                '<p id="lpUploadTitle" class="lp-upload-title">正在上传同步到云端...</p>' +
+                '<p id="lpUploadSub" class="lp-upload-sub">请稍候，请勿重复点击~</p>' +
+                '<div id="lpUploadProgressWrap" class="lp-upload-progress-wrap lp-hidden">' +
+                    '<div class="lp-upload-progress-track">' +
+                        '<div id="lpUploadProgressBar" class="lp-upload-progress-bar"></div>' +
+                    '</div>' +
+                    '<div id="lpUploadProgressText" class="lp-upload-progress-text">0%</div>' +
+                '</div>' +
+            '</div>';
+        document.body.appendChild(modal);
+        return modal;
+    }
+
+    function showUploading(text = '正在上传同步到云端...', sub = '请稍候，请勿重复点击~') {
+        uploadLockCount++;
+        if (typeof document === 'undefined') return;
+        const modal = ensureUploadModal();
+        if (!modal) return;
+        const titleEl = document.getElementById('lpUploadTitle');
+        const subEl = document.getElementById('lpUploadSub');
+        const progWrap = document.getElementById('lpUploadProgressWrap');
+        if (titleEl && text) titleEl.innerText = String(text);
+        if (subEl && sub) subEl.innerText = String(sub);
+        if (progWrap && progWrap.classList) progWrap.classList.add('lp-hidden');
+        if (!hasOtherBlockingOverlay() && modal.classList) {
+            modal.classList.remove('lp-hidden');
+        }
+    }
+
+    function updateUploading(text, sub, progressPct) {
+        if (typeof document === 'undefined') return;
+        const modal = ensureUploadModal();
+        if (!modal) return;
+        const titleEl = document.getElementById('lpUploadTitle');
+        const subEl = document.getElementById('lpUploadSub');
+        const progWrap = document.getElementById('lpUploadProgressWrap');
+        const progBar = document.getElementById('lpUploadProgressBar');
+        const progTxt = document.getElementById('lpUploadProgressText');
+        if (titleEl && text !== undefined && text !== null) titleEl.innerText = String(text);
+        if (subEl && sub !== undefined && sub !== null) subEl.innerText = String(sub);
+        if (typeof progressPct === 'number' && !Number.isNaN(progressPct)) {
+            const pct = Math.max(0, Math.min(100, Math.round(progressPct)));
+            if (progWrap && progWrap.classList) progWrap.classList.remove('lp-hidden');
+            if (progBar && progBar.style) progBar.style.width = `${pct}%`;
+            if (progTxt) progTxt.innerText = `${pct}%`;
+        }
+    }
+
+    function hideUploading() {
+        uploadLockCount = Math.max(0, uploadLockCount - 1);
+        if (uploadLockCount > 0 || typeof document === 'undefined') return;
+        const modal = document.getElementById('lpUploadModal');
+        const progWrap = document.getElementById('lpUploadProgressWrap');
+        const progBar = document.getElementById('lpUploadProgressBar');
+        if (modal && modal.classList) modal.classList.add('lp-hidden');
+        if (progWrap && progWrap.classList) progWrap.classList.add('lp-hidden');
+        if (progBar && progBar.style) progBar.style.width = '0%';
+    }
+
+    async function withUploading(text, asyncFn, sub) {
+        showUploading(text, sub);
+        try {
+            return await asyncFn();
+        } finally {
+            hideUploading();
+        }
+    }
+
+    function isUploading() {
+        return uploadLockCount > 0;
+    }
 
     // ================= 1. 启动清理（重置旧版夜间模式状态） =================
     if (typeof document !== 'undefined' && document.documentElement) {
@@ -319,9 +418,10 @@
         }
     }
 
-    async function putJson(path, dataObj, sha, message, { token } = {}) {
+    async function putJson(path, dataObj, sha, message, { token, silent = false, loadingText } = {}) {
         const tk = token || getToken();
         if (!tk) return { ok: false, authError: true, status: 401 };
+        if (!silent) showUploading(loadingText || '正在同步云端数据...');
         try {
             const payload = Array.isArray(dataObj)
                 ? dataObj
@@ -361,39 +461,46 @@
             };
         } catch (err) {
             return { ok: false, error: err, status: 0 };
+        } finally {
+            if (!silent) hideUploading();
         }
     }
 
-    async function mutateJson(path, mutatorFn, { token, message, defaultValue = {}, maxRetries = 2 } = {}) {
+    async function mutateJson(path, mutatorFn, { token, message, defaultValue = {}, maxRetries = 2, silent = false, loadingText } = {}) {
         const tk = token || getToken();
-        for (let attempt = 0; attempt <= maxRetries; attempt++) {
-            const fetched = await fetchJson(path, { token: tk, cacheBust: true });
-            if (!fetched.ok) {
-                return { ok: false, authError: fetched.authError, status: fetched.status };
-            }
-            const baseObj = fetched.notFound || !fetched.data
-                ? JSON.parse(JSON.stringify(defaultValue))
-                : fetched.data;
-            const draft = JSON.parse(JSON.stringify(baseObj));
-            const res = await mutatorFn(draft, fetched.sha);
-            if (res === false || (res && res.abort)) {
-                return { ok: false, aborted: true, reason: res && res.reason, data: baseObj, sha: fetched.sha };
-            }
-            const finalData = (res && typeof res === 'object' && !res.abort && res.__useReturnData)
-                ? res.data
-                : (res && typeof res === 'object' && res !== draft && !res.abort ? res : draft);
+        if (!silent) showUploading(loadingText || '正在同步云端数据...');
+        try {
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                const fetched = await fetchJson(path, { token: tk, cacheBust: true });
+                if (!fetched.ok) {
+                    return { ok: false, authError: fetched.authError, status: fetched.status };
+                }
+                const baseObj = fetched.notFound || !fetched.data
+                    ? JSON.parse(JSON.stringify(defaultValue))
+                    : fetched.data;
+                const draft = JSON.parse(JSON.stringify(baseObj));
+                const res = await mutatorFn(draft, fetched.sha);
+                if (res === false || (res && res.abort)) {
+                    return { ok: false, aborted: true, reason: res && res.reason, data: baseObj, sha: fetched.sha };
+                }
+                const finalData = (res && typeof res === 'object' && !res.abort && res.__useReturnData)
+                    ? res.data
+                    : (res && typeof res === 'object' && res !== draft && !res.abort ? res : draft);
 
-            const saved = await putJson(path, finalData, fetched.sha, message || `Update ${path}`, { token: tk });
-            if (saved.ok) {
-                return { ok: true, data: finalData, sha: saved.sha };
+                const saved = await putJson(path, finalData, fetched.sha, message || `Update ${path}`, { token: tk, silent: true });
+                if (saved.ok) {
+                    return { ok: true, data: finalData, sha: saved.sha };
+                }
+                if (saved.conflict && attempt < maxRetries) {
+                    await new Promise(r => setTimeout(r, 220 * (attempt + 1)));
+                    continue;
+                }
+                return { ok: false, conflict: saved.conflict, authError: saved.authError, status: saved.status };
             }
-            if (saved.conflict && attempt < maxRetries) {
-                await new Promise(r => setTimeout(r, 220 * (attempt + 1)));
-                continue;
-            }
-            return { ok: false, conflict: saved.conflict, authError: saved.authError, status: saved.status };
+            return { ok: false, conflict: true };
+        } finally {
+            if (!silent) hideUploading();
         }
-        return { ok: false, conflict: true };
     }
 
     // ================= 5. 全站统一积分经济引擎 =================
@@ -401,7 +508,7 @@
         return identity === '哼哼' ? 'data/hck.json' : 'data/qck.json';
     }
 
-    async function awardPoints(identity, delta, reason, { dedupeKey, token } = {}) {
+    async function awardPoints(identity, delta, reason, { dedupeKey, token, silent = true, loadingText } = {}) {
         if (!identity || (identity !== '哼哼' && identity !== '亲亲')) {
             return { ok: false, aborted: true, reason: 'invalid_identity' };
         }
@@ -443,6 +550,8 @@
             return draft;
         }, {
             token,
+            silent,
+            loadingText,
             defaultValue: { points: 0, inventory: {}, pendingUses: [], verifiedHistory: [], history: [], rewardKeys: [] },
             message: `Points (${numDelta >= 0 ? '+' : ''}${numDelta}): ${reason || ''}`
         });
@@ -451,11 +560,11 @@
         return res;
     }
 
-    async function awardBothPoints(delta, reason, { dedupeKey, token } = {}) {
+    async function awardBothPoints(delta, reason, { dedupeKey, token, silent = true, loadingText } = {}) {
         const k1 = dedupeKey ? `${dedupeKey}_哼哼` : undefined;
         const k2 = dedupeKey ? `${dedupeKey}_亲亲` : undefined;
-        const r1 = await awardPoints('哼哼', delta, reason, { dedupeKey: k1, token });
-        const r2 = await awardPoints('亲亲', delta, reason, { dedupeKey: k2, token });
+        const r1 = await awardPoints('哼哼', delta, reason, { dedupeKey: k1, token, silent, loadingText });
+        const r2 = await awardPoints('亲亲', delta, reason, { dedupeKey: k2, token, silent, loadingText });
         return { ok: r1.ok && r2.ok, heng: r1, qin: r2 };
     }
 
@@ -473,6 +582,11 @@
         b64ToUtf8,
         copyText,
         showToast,
+        showUploading,
+        updateUploading,
+        hideUploading,
+        withUploading,
+        isUploading,
         compressImageFile,
         initStandaloneLinks,
         getToken,

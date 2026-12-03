@@ -804,10 +804,12 @@
             isSubmitting = true;
             btn.disabled = true;
             btn.innerText = '保存中...';
+            LoveCommon.showUploading(editingPhotoId ? '正在保存回忆详情...' : '正在上传回忆到云端...');
 
             try {
                 if (editingPhotoId) {
                     const targetId = editingPhotoId;
+                    LoveCommon.updateUploading('正在更新回忆信息...');
                     const res = await LoveCommon.mutateJson(FILE_PHOTOS, (draft) => {
                         const list = Array.isArray(draft.photos) ? draft.photos : [];
                         const item = list.find(p => String(p.id) === String(targetId));
@@ -818,7 +820,7 @@
                         item.place = place;
                         item.caption = caption;
                         return { ...draft, photos: list };
-                    }, { token, message: `${myIdentity} 编辑回忆 ${targetId}` });
+                    }, { token, silent: true, message: `${myIdentity} 编辑回忆 ${targetId}` });
 
                     if (!res.ok) throw new Error('edit_failed');
                     currentSha = res.sha;
@@ -836,8 +838,10 @@
                     const fullPath = `photowall/media_${photoId}.${pickedMediaState.ext}`;
                     const thumbPath = pickedMediaState.kind === 'image' ? `photowall/thumb_${photoId}.jpg` : fullPath;
 
+                    LoveCommon.updateUploading(pickedMediaState.kind === 'video' ? '正在上传视频文件...' : '正在上传高清原图...');
                     await uploadBinaryFile(fullPath, pickedMediaState.fullBase64, `${myIdentity} 上传照片壁原件 ${photoId}`, token);
                     if (pickedMediaState.kind === 'image') {
+                        LoveCommon.updateUploading('正在上传缩略图...');
                         await uploadBinaryFile(thumbPath, pickedMediaState.thumbBase64, `${myIdentity} 上传照片墙缩略图 ${photoId}`, token);
                     }
 
@@ -856,11 +860,12 @@
                         caption
                     };
 
+                    LoveCommon.updateUploading('正在同步照片墙列表...');
                     const res = await LoveCommon.mutateJson(FILE_PHOTOS, (draft) => {
                         const list = Array.isArray(draft.photos) ? draft.photos : [];
                         list.unshift(newItem);
                         return { ...draft, photos: list };
-                    }, { token, message: `${myIdentity} 发布回忆 ${photoId}` });
+                    }, { token, silent: true, message: `${myIdentity} 发布回忆 ${photoId}` });
 
                     if (!res.ok) throw new Error('save_index_failed');
                     currentSha = res.sha;
@@ -875,6 +880,7 @@
                 console.error(err);
                 showToast('保存失败，请检查网络或密钥权限');
             } finally {
+                LoveCommon.hideUploading();
                 isSubmitting = false;
                 btn.disabled = false;
                 btn.innerText = '确认保存';
