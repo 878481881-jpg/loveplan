@@ -111,20 +111,34 @@
             </div>
         </div>
 
-        <!-- 分类花销占比 -->
+        <!-- 分类与城市花销分析 -->
         <section class="w-full bg-white/95 rounded-3xl p-4 shadow-sm border border-rose-100">
-            <div class="flex items-center justify-between mb-2">
-                <h2 class="text-sm font-black text-gray-800">📊 分类支出分布</h2>
-                <span id="txCountBadge" class="text-[10px] font-bold text-rose-400">0 笔记录</span>
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+                <div class="flex bg-rose-50/80 p-0.5 rounded-full border border-rose-100 text-[11px]">
+                    <button type="button" onclick="switchStatsTab('cat')" id="statsTabCat" class="px-3 py-1 rounded-full font-black bg-rose-500 text-white shadow-xs">📊 分类占比</button>
+                    <button type="button" onclick="switchStatsTab('city')" id="statsTabCity" class="px-3 py-1 rounded-full font-bold text-rose-400">📍 城市花费</button>
+                </div>
+                <span id="txCountBadge" class="text-[10px] font-bold text-rose-400 shrink-0">0 笔记录</span>
             </div>
-            <div id="categoryBarsBox" class="space-y-2 text-xs"></div>
+            <div class="flex items-center justify-between text-[10px] text-gray-400 mb-2.5 px-0.5">
+                <span>点击条目可筛选下方明细</span>
+                <span class="flex items-center gap-2 shrink-0">
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-sky-400 inline-block"></span>哼哼</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-400 inline-block"></span>亲亲</span>
+                </span>
+            </div>
+            <div id="categoryBarsBox" class="space-y-2.5 text-xs"></div>
+            <div id="cityBarsBox" class="hidden space-y-2.5 text-xs"></div>
         </section>
 
         <!-- 消费明细列表 -->
         <section class="w-full space-y-2">
-            <div class="flex items-center justify-between px-1">
-                <h2 class="text-xs font-black text-gray-500">📜 恋爱消费明细</h2>
-                <div class="flex bg-white/90 p-0.5 rounded-full border border-rose-100 text-[10px]">
+            <div class="flex items-center justify-between gap-2 px-1">
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <h2 class="text-xs font-black text-gray-500 shrink-0">📜 恋爱消费明细</h2>
+                    <button type="button" id="activeSubFilterChip" onclick="clearSubFilter()" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-600 border border-sky-200 truncate"></button>
+                </div>
+                <div class="flex bg-white/90 p-0.5 rounded-full border border-rose-100 text-[10px] shrink-0">
                     <button type="button" onclick="setPayerFilter('all')" id="pfAllBtn" class="px-2.5 py-0.5 rounded-full font-bold bg-rose-500 text-white">全部</button>
                     <button type="button" onclick="setPayerFilter('哼哼')" id="pfHengBtn" class="px-2.5 py-0.5 rounded-full font-bold text-gray-500">哼哼</button>
                     <button type="button" onclick="setPayerFilter('亲亲')" id="pfQinBtn" class="px-2.5 py-0.5 rounded-full font-bold text-gray-500">亲亲</button>
@@ -255,12 +269,16 @@
         let currentMonth = LoveCommon.getLocalDateStr().slice(0, 7);
         let showAllMonths = false;
         let payerFilter = 'all';
+        let statsTab = 'cat';
+        let activeCatFilter = '';
+        let activeCityFilter = '';
         let formPayer = myIdentity;
         let formCat = 'food';
         let editingLedgerId = null;
         let viewingLedgerId = null;
 
         function escapeHtml(s) { return LoveCommon.escapeHtml(s); }
+        function escapeAttr(s) { return LoveCommon.escapeAttr(s); }
         function showToast(msg) { LoveCommon.showToast(msg); }
 
         function mergeDefaults(raw) {
@@ -312,6 +330,59 @@
             });
             renderLedger();
         }
+        function switchStatsTab(tab) {
+            statsTab = tab;
+            const bCat = document.getElementById('statsTabCat');
+            const bCity = document.getElementById('statsTabCity');
+            const vCat = document.getElementById('categoryBarsBox');
+            const vCity = document.getElementById('cityBarsBox');
+            if (bCat && bCity) {
+                bCat.className = tab === 'cat' ? 'px-3 py-1 rounded-full font-black bg-rose-500 text-white shadow-xs' : 'px-3 py-1 rounded-full font-bold text-rose-400';
+                bCity.className = tab === 'city' ? 'px-3 py-1 rounded-full font-black bg-rose-500 text-white shadow-xs' : 'px-3 py-1 rounded-full font-bold text-rose-400';
+            }
+            if (vCat) vCat.classList.toggle('hidden', tab !== 'cat');
+            if (vCity) vCity.classList.toggle('hidden', tab !== 'city');
+        }
+        function toggleCatFilter(catId) {
+            activeCityFilter = '';
+            activeCatFilter = activeCatFilter === catId ? '' : catId;
+            renderLedger();
+        }
+        function toggleCityFilter(city) {
+            activeCatFilter = '';
+            activeCityFilter = activeCityFilter === city ? '' : city;
+            renderLedger();
+        }
+        function clearSubFilter() {
+            activeCatFilter = '';
+            activeCityFilter = '';
+            renderLedger();
+        }
+
+        function buildDualBreakdownRow({ key, titleHtml, count, total, grandTotal, heng, qin, active, onClickJs }) {
+            const shareOfTotal = grandTotal > 0 ? Math.round((total / grandTotal) * 100) : 0;
+            const hengPct = total > 0 ? Math.round((heng / total) * 100) : 0;
+            const qinPct = total > 0 ? Math.max(0, 100 - hengPct) : 0;
+            return `
+            <div onclick="${onClickJs}" class="cursor-pointer rounded-2xl p-2 -mx-1 transition ${active ? 'bg-rose-50/90 ring-1 ring-rose-300' : 'hover:bg-rose-50/40'}">
+                <div class="flex justify-between items-center text-[11px] font-bold mb-1 gap-2">
+                    <span class="truncate text-gray-800">${titleHtml} <span class="text-[10px] text-gray-400 font-medium">(${count}笔)</span></span>
+                    <span class="text-gray-700 shrink-0">¥${total.toFixed(2)} <span class="text-[10px] text-rose-400 font-normal">· 占${shareOfTotal}%</span></span>
+                </div>
+                <div class="w-full h-2.5 bg-rose-50 rounded-full overflow-hidden flex">
+                    ${total > 0 ? `
+                        <div class="h-full bg-sky-400 transition-all" style="width:${hengPct}%"></div>
+                        <div class="h-full bg-rose-400 transition-all" style="width:${qinPct}%"></div>
+                    ` : ''}
+                </div>
+                ${total > 0 ? `
+                    <div class="flex justify-between items-center text-[10px] font-bold mt-1 px-0.5">
+                        <span class="text-sky-600">哼哼 ¥${heng.toFixed(2)} (${hengPct}%)</span>
+                        <span class="text-rose-500">亲亲 ¥${qin.toFixed(2)} (${qinPct}%)</span>
+                    </div>
+                ` : ''}
+            </div>`;
+        }
 
         function renderLedger() {
             const allRecords = Array.isArray(ledgerData.records) ? ledgerData.records : [];
@@ -339,31 +410,85 @@
             document.getElementById('qinExpenseVal').innerText = qinExp.toFixed(2);
             document.getElementById('qinCountText').innerText = `${qinCnt} 笔`;
 
-            const displayList = payerFilter === 'all'
-                ? periodExpenses
-                : periodExpenses.filter(r => r.payer === payerFilter);
+            const displayList = periodExpenses.filter(r => {
+                if (payerFilter !== 'all' && r.payer !== payerFilter) return false;
+                if (activeCatFilter && normalizeCatId(r.category) !== activeCatFilter) return false;
+                if (activeCityFilter) {
+                    const cName = String(r.city || '').trim() || '未标注城市';
+                    if (cName !== activeCityFilter) return false;
+                }
+                return true;
+            });
+
+            const chip = document.getElementById('activeSubFilterChip');
+            if (chip) {
+                if (activeCatFilter) {
+                    const c = CATS.find(x => x.id === activeCatFilter);
+                    chip.innerText = `${c ? c.icon + ' ' + c.name : activeCatFilter} ✕`;
+                    chip.classList.remove('hidden');
+                } else if (activeCityFilter) {
+                    chip.innerText = `📍 ${activeCityFilter} ✕`;
+                    chip.classList.remove('hidden');
+                } else {
+                    chip.classList.add('hidden');
+                }
+            }
             document.getElementById('txCountBadge').innerText = `${periodExpenses.length} 笔记录`;
 
-            const catTotals = {};
-            CATS.forEach(c => { catTotals[c.id] = 0; });
+            // 1. 分类双人占比统计
+            const catMap = {};
+            CATS.forEach(c => { catMap[c.id] = { total: 0, heng: 0, qin: 0, count: 0 }; });
             periodExpenses.forEach(e => {
+                const amt = Number(e.amount || 0);
+                if (!Number.isFinite(amt) || amt <= 0) return;
                 const k = normalizeCatId(e.category);
-                catTotals[k] += Number(e.amount || 0);
+                catMap[k].total += amt;
+                catMap[k].count += 1;
+                if (e.payer === '哼哼') catMap[k].heng += amt;
+                else if (e.payer === '亲亲') catMap[k].qin += amt;
             });
             document.getElementById('categoryBarsBox').innerHTML = CATS.map(c => {
-                const val = catTotals[c.id];
-                const pct = totalExp > 0 ? Math.round((val / totalExp) * 100) : 0;
-                return `
-                <div>
-                    <div class="flex justify-between text-[11px] font-bold mb-0.5">
-                        <span>${c.icon} ${c.name}</span>
-                        <span class="text-gray-600">¥${val.toFixed(2)} (${pct}%)</span>
-                    </div>
-                    <div class="w-full h-2 bg-rose-50 rounded-full overflow-hidden">
-                        <div class="h-full bg-gradient-to-r from-rose-400 to-amber-400 rounded-full" style="width:${pct}%"></div>
-                    </div>
-                </div>`;
+                const st = catMap[c.id];
+                return buildDualBreakdownRow({
+                    key: c.id,
+                    titleHtml: `${c.icon} ${c.name}`,
+                    count: st.count,
+                    total: st.total,
+                    grandTotal: totalExp,
+                    heng: st.heng,
+                    qin: st.qin,
+                    active: activeCatFilter === c.id,
+                    onClickJs: `toggleCatFilter('${escapeAttr(c.id)}')`
+                });
             }).join('');
+
+            // 2. 城市总花销统计
+            const cityMap = {};
+            periodExpenses.forEach(e => {
+                const amt = Number(e.amount || 0);
+                if (!Number.isFinite(amt) || amt <= 0) return;
+                const cName = String(e.city || '').trim() || '未标注城市';
+                if (!cityMap[cName]) cityMap[cName] = { city: cName, total: 0, heng: 0, qin: 0, count: 0 };
+                cityMap[cName].total += amt;
+                cityMap[cName].count += 1;
+                if (e.payer === '哼哼') cityMap[cName].heng += amt;
+                else if (e.payer === '亲亲') cityMap[cName].qin += amt;
+            });
+            const cityList = Object.values(cityMap).sort((a, b) => b.total - a.total);
+            const cityBox = document.getElementById('cityBarsBox');
+            if (cityBox) {
+                cityBox.innerHTML = cityList.length ? cityList.map(st => buildDualBreakdownRow({
+                    key: st.city,
+                    titleHtml: `📍 ${escapeHtml(st.city)}`,
+                    count: st.count,
+                    total: st.total,
+                    grandTotal: totalExp,
+                    heng: st.heng,
+                    qin: st.qin,
+                    active: activeCityFilter === st.city,
+                    onClickJs: `toggleCityFilter('${escapeAttr(st.city)}')`
+                })).join('') : `<div class="text-center py-6 text-xs text-gray-400">当前区间暂无城市消费记录~</div>`;
+            }
 
             const listEl = document.getElementById('ledgerList');
             if (!displayList.length) {
