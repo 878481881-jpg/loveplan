@@ -1,6 +1,6 @@
-// LovePlan PWA 极速离线壳 Service Worker (v12 - 东莞永安双城专属适配)
-const CACHE_SHELL = 'loveplan-shell-v12';
-const CACHE_STATIC = 'loveplan-static-v12';
+// LovePlan PWA 极速离线壳 Service Worker (v15 - 小账本消费详情弹窗与编辑)
+const CACHE_SHELL = 'loveplan-shell-v15';
+const CACHE_STATIC = 'loveplan-static-v15';
 
 const SHELL_ASSETS = [
     './common.css',
