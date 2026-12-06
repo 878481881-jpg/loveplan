@@ -236,17 +236,24 @@
         }
 
         async function refreshWishlist(manual = false) {
-            const res = await LoveCommon.fetchJson(WISHLIST_FILE, { token: GITHUB_TOKEN });
-            if (res.ok && res.data && Array.isArray(res.data.items)) {
-                wishlistData = res.data;
-                saveLocal();
-            } else if (res.notFound) {
-                wishlistData = { items: [] };
-            } else if (res.authError) {
-                return LoveCommon.requireAuth('index.html');
+            const run = async () => {
+                const res = await LoveCommon.fetchJson(WISHLIST_FILE, { token: GITHUB_TOKEN });
+                if (res.ok && res.data && Array.isArray(res.data.items)) {
+                    wishlistData = res.data;
+                    saveLocal();
+                } else if (res.notFound) {
+                    wishlistData = { items: [] };
+                } else if (res.authError) {
+                    return LoveCommon.requireAuth('index.html');
+                }
+                renderList();
+            };
+            if (manual) {
+                await LoveCommon.withRefreshing(run, '正在刷新共同清单...');
+                showToast('已同步最新清单 🔄');
+            } else {
+                await run();
             }
-            renderList();
-            if (manual) showToast('已同步最新清单 🔄');
         }
 
         function switchCategory(cat) {

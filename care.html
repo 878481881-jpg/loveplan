@@ -292,16 +292,23 @@
         }
 
         async function refreshCare(manual = false) {
-            const res = await LoveCommon.fetchJson(CARE_FILE, { token: GITHUB_TOKEN });
-            if (res.ok && res.data) {
-                careData = mergeDefaults(res.data);
-                saveLocal();
-            } else if (res.authError) {
-                return LoveCommon.requireAuth('index.html');
+            const run = async () => {
+                const res = await LoveCommon.fetchJson(CARE_FILE, { token: GITHUB_TOKEN });
+                if (res.ok && res.data) {
+                    careData = mergeDefaults(res.data);
+                    saveLocal();
+                } else if (res.authError) {
+                    return LoveCommon.requireAuth('index.html');
+                }
+                renderAll();
+                await loadWeatherBoth(false);
+            };
+            if (manual) {
+                await LoveCommon.withRefreshing(run, '正在刷新关爱档案...');
+                showToast('已同步最新关爱档案 🔄');
+            } else {
+                await run();
             }
-            renderAll();
-            loadWeatherBoth(false);
-            if (manual) showToast('已同步最新关爱档案 🔄');
         }
 
         function switchCareTab(tab) {

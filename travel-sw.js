@@ -1,6 +1,6 @@
-// LovePlan PWA 极速离线壳 Service Worker (v16 - 小账本城市总花销与分类双人占比)
-const CACHE_SHELL = 'loveplan-shell-v16';
-const CACHE_STATIC = 'loveplan-static-v16';
+// LovePlan PWA 极速离线壳 Service Worker (v20 - 账本分类占比与城市花费按金额降序排序)
+const CACHE_SHELL = 'loveplan-shell-v20';
+const CACHE_STATIC = 'loveplan-static-v20';
 
 const SHELL_ASSETS = [
     './common.css',

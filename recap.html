@@ -189,25 +189,32 @@
         }
 
         async function loadAllData(manual = false) {
-            const files = [
-                ['djs', 'data/djs.json'], ['hrj', 'data/Hrj.json'], ['qrj', 'data/Qrj.json'],
-                ['photos', 'data/Photos.json'], ['travel', 'data/Travel.json'], ['dag', 'data/dag.json'],
-                ['first', 'data/FirstTimes.json'], ['hehao', 'data/hehao.json'], ['qd', 'data/qd.json'],
-                ['qa', 'data/daily_qa.json'], ['hck', 'data/hck.json'], ['qck', 'data/qck.json'],
-                ['cw', 'data/cw.json'], ['cw2', 'data/cw2.json']
-            ];
-            const results = await Promise.all(
-                files.map(([, path]) => LoveCommon.fetchJson(path, { token: GITHUB_TOKEN, useEtagCache: true }).catch(() => ({ ok: false })))
-            );
-            files.forEach(([key], idx) => {
-                if (results[idx] && results[idx].ok && results[idx].data) {
-                    store[key] = results[idx].data;
-                }
-            });
-            document.getElementById('recapStatusLine').innerText = '已汇总全站 14 份云端记忆档案 ✨';
-            renderHeroAndOnThisDay();
-            renderPeriodStats();
-            if (manual) LoveCommon.showToast('时光档案已刷新 🔄');
+            const run = async () => {
+                const files = [
+                    ['djs', 'data/djs.json'], ['hrj', 'data/Hrj.json'], ['qrj', 'data/Qrj.json'],
+                    ['photos', 'data/Photos.json'], ['travel', 'data/Travel.json'], ['dag', 'data/dag.json'],
+                    ['first', 'data/FirstTimes.json'], ['hehao', 'data/hehao.json'], ['qd', 'data/qd.json'],
+                    ['qa', 'data/daily_qa.json'], ['hck', 'data/hck.json'], ['qck', 'data/qck.json'],
+                    ['cw', 'data/cw.json'], ['cw2', 'data/cw2.json']
+                ];
+                const results = await Promise.all(
+                    files.map(([, path]) => LoveCommon.fetchJson(path, { token: GITHUB_TOKEN, useEtagCache: !manual }).catch(() => ({ ok: false })))
+                );
+                files.forEach(([key], idx) => {
+                    if (results[idx] && results[idx].ok && results[idx].data) {
+                        store[key] = results[idx].data;
+                    }
+                });
+                document.getElementById('recapStatusLine').innerText = '已汇总全站 14 份云端记忆档案 ✨';
+                renderHeroAndOnThisDay();
+                renderPeriodStats();
+            };
+            if (manual) {
+                await LoveCommon.withRefreshing(run, '正在刷新恋爱时光机...');
+                LoveCommon.showToast('时光档案已刷新 🔄');
+            } else {
+                await run();
+            }
         }
 
         function collectTimelineMemories() {
