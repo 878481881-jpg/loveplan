@@ -3013,6 +3013,7 @@
             if (!listEl) return;
             const list = Array.from(getWishlistSet());
             const notesMap = (travelData.wishlistNotes && typeof travelData.wishlistNotes === 'object') ? travelData.wishlistNotes : {};
+            const plansMap = (travelData.wishlistPlans && typeof travelData.wishlistPlans === 'object') ? travelData.wishlistPlans : {};
             if (subEl) subEl.innerText = `共 ${list.length} 座想一起奔赴的城市`;
 
             if (list.length === 0) {
@@ -3025,6 +3026,9 @@
                 const prov = meta ? meta.province : '';
                 const visited = isCityVisited(cityName);
                 const noteVal = notesMap[cityName] || '';
+                const plan = plansMap[cityName] || { packing: [], itinerary: '' };
+                const packing = Array.isArray(plan.packing) ? plan.packing : [];
+                const donePack = packing.filter(p => p && p.checked).length;
                 return `
                     <div class="bg-white rounded-2xl p-3 border border-rose-100 shadow-xs space-y-2">
                         <div class="flex items-center justify-between gap-2">
@@ -3043,9 +3047,107 @@
                             <input type="text" id="wishNote_${escapeAttr(cityName)}" value="${escapeAttr(noteVal)}" maxlength="80" placeholder="写点期待：想吃的美食 / 计划季节..." class="flex-1 text-[11px] bg-rose-50/50 border border-rose-100 rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-rose-300 select-text">
                             <button onclick="saveWishlistNote('${escapeAttr(cityName)}')" class="text-[10px] bg-amber-50 text-amber-600 border border-amber-200 px-2 py-1.5 rounded-xl font-bold shrink-0">存备忘</button>
                         </div>
+                        <details class="bg-rose-50/35 border border-rose-100 rounded-xl p-2 text-[11px]">
+                            <summary class="cursor-pointer font-bold text-rose-500 flex items-center justify-between select-none">
+                                <span>🎒 行前打包清单 & 行程草稿 (${donePack}/${packing.length})</span>
+                                <span class="text-[10px] text-gray-400">展开 ▾</span>
+                            </summary>
+                            <div class="mt-2 pt-2 border-t border-rose-100/70 space-y-2">
+                                <div class="flex items-center justify-between gap-1">
+                                    <span class="text-[10px] font-bold text-gray-500">共同打包清单</span>
+                                    <button type="button" onclick="fillDefaultPacking('${escapeAttr(cityName)}')" class="text-[10px] bg-white text-amber-600 border border-amber-200 px-2 py-0.5 rounded-full font-bold">✨ 填入常用清单</button>
+                                </div>
+                                <div class="flex flex-wrap gap-1.5">
+                                    ${packing.map(it => `
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border ${it.checked ? 'bg-emerald-50 border-emerald-200 text-emerald-600 line-through' : 'bg-white border-rose-100 text-gray-700'} text-[10px] font-bold">
+                                            <input type="checkbox" ${it.checked ? 'checked' : ''} onchange="togglePackingItem('${escapeAttr(cityName)}', ${Number(it.id)})" class="accent-rose-500">
+                                            <span>${escapeHtml(it.name)}</span>
+                                            <button type="button" onclick="deletePackingItem('${escapeAttr(cityName)}', ${Number(it.id)})" class="text-gray-400 hover:text-rose-500 ml-0.5">×</button>
+                                        </span>
+                                    `).join('') || '<span class="text-[10px] text-gray-400">暂无打包物品</span>'}
+                                </div>
+                                <div class="flex gap-1">
+                                    <input type="text" id="packAdd_${escapeAttr(cityName)}" maxlength="20" placeholder="添加物品（如：相机/泳衣）" class="flex-1 bg-white border border-rose-100 rounded-lg px-2 py-1 text-[10px] outline-none select-text">
+                                    <button type="button" onclick="addPackingItem('${escapeAttr(cityName)}')" class="px-2 py-1 rounded-lg bg-rose-500 text-white text-[10px] font-bold shrink-0">+ 加入</button>
+                                </div>
+                                <div>
+                                    <div class="flex items-center justify-between mb-1">
+                                        <span class="text-[10px] font-bold text-gray-500">🗺️ 几日行程草稿</span>
+                                        <button type="button" onclick="saveWishlistItinerary('${escapeAttr(cityName)}')" class="text-[10px] bg-rose-50 text-rose-500 border border-rose-200 px-2 py-0.5 rounded-full font-bold">保存行程</button>
+                                    </div>
+                                    <textarea id="wishItin_${escapeAttr(cityName)}" rows="2" maxlength="300" placeholder="Day1: ... / Day2: ..." class="w-full bg-white border border-rose-100 rounded-lg p-2 text-[10px] outline-none resize-none select-text">${escapeHtml(plan.itinerary || '')}</textarea>
+                                </div>
+                            </div>
+                        </details>
                     </div>
                 `;
             }).join('');
+        }
+
+        function ensureCityPlan(obj, cityName) {
+            if (!obj.wishlistPlans || typeof obj.wishlistPlans !== 'object') obj.wishlistPlans = {};
+            if (!obj.wishlistPlans[cityName] || typeof obj.wishlistPlans[cityName] !== 'object') {
+                obj.wishlistPlans[cityName] = { packing: [], itinerary: '' };
+            }
+            if (!Array.isArray(obj.wishlistPlans[cityName].packing)) obj.wishlistPlans[cityName].packing = [];
+            return obj.wishlistPlans[cityName];
+        }
+
+        async function updateCityPlan(cityName, mutator, msg) {
+            const localPlan = ensureCityPlan(travelData, cityName);
+            mutator(localPlan);
+            saveTravelLocalCache(travelData, travelSha);
+            renderWishlistModal();
+            if (GITHUB_TOKEN) {
+                await mutateTravelData((draft) => {
+                    const dp = ensureCityPlan(draft, cityName);
+                    mutator(dp);
+                    return draft;
+                }, msg);
+            }
+        }
+
+        async function fillDefaultPacking(cityName) {
+            const defaults = ['身份证', '充电宝', '洗漱护肤包', '换洗衣物', '晴雨伞/防晒', '常备药/创可贴', '耳机'];
+            await updateCityPlan(cityName, (p) => {
+                const existing = new Set(p.packing.map(x => x.name));
+                defaults.forEach((name, idx) => {
+                    if (!existing.has(name)) p.packing.push({ id: Date.now() + idx, name, checked: false });
+                });
+            }, `Fill default packing for ${cityName}`);
+            showToast(`已为【${cityName}】填入常用行前清单 🎒`);
+        }
+
+        async function addPackingItem(cityName) {
+            const inp = document.getElementById(`packAdd_${cityName}`);
+            const name = (inp && inp.value || '').trim();
+            if (!name) return;
+            await updateCityPlan(cityName, (p) => {
+                p.packing.push({ id: Date.now(), name, checked: false });
+            }, `Add packing item ${name}`);
+        }
+
+        async function togglePackingItem(cityName, itemId) {
+            await updateCityPlan(cityName, (p) => {
+                const it = p.packing.find(x => x.id === itemId);
+                if (it) it.checked = !it.checked;
+            }, `Toggle packing item ${itemId}`);
+        }
+
+        async function deletePackingItem(cityName, itemId) {
+            await updateCityPlan(cityName, (p) => {
+                p.packing = p.packing.filter(x => x.id !== itemId);
+            }, `Delete packing item ${itemId}`);
+        }
+
+        async function saveWishlistItinerary(cityName) {
+            const el = document.getElementById(`wishItin_${cityName}`);
+            if (!el) return;
+            const text = el.value.trim();
+            await updateCityPlan(cityName, (p) => {
+                p.itinerary = text;
+            }, `Save itinerary draft for ${cityName}`);
+            showToast(`已保存【${cityName}】的行程草稿 🗺️`);
         }
 
         async function saveWishlistNote(cityName) {

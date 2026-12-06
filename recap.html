@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>恋爱时光机 📊🎞️</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="秘密基地">
+    <meta id="themeColorMeta" name="theme-color" content="#fdf2f8">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="manifest" href="manifest.json">
+    <script src="common.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="common.css">
+    <style>
+        html {
+            height: 100dvh;
+            width: 100%;
+            overflow: hidden;
+            background-color: #fdf2f8;
+            -webkit-text-size-adjust: 100%;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            background-color: #fdf2f8;
+            background-image: radial-gradient(#fbcfe8 1px, transparent 1px);
+            background-size: 20px 20px;
+            height: 100dvh !important;
+            max-height: 100dvh !important;
+            min-height: 100dvh !important;
+            overflow: hidden !important;
+            overscroll-behavior: none;
+            padding-top: max(0.5rem, env(safe-area-inset-top)) !important;
+            padding-bottom: max(0.5rem, env(safe-area-inset-bottom)) !important;
+            padding-left: max(0.65rem, env(safe-area-inset-left));
+            padding-right: max(0.65rem, env(safe-area-inset-right));
+            box-sizing: border-box;
+        }
+        body > header { flex-shrink: 0 !important; margin-bottom: 0.45rem !important; }
+        body > main {
+            flex: 1 1 0% !important;
+            min-height: 0 !important;
+            max-height: 100% !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+            padding-bottom: 1.5rem;
+        }
+        body > main::-webkit-scrollbar { display: none; }
+        body > main > * { flex-shrink: 0; }
+    </style>
+</head>
+<body class="flex flex-col items-center px-3">
+
+    <header class="text-center max-w-md w-full flex justify-between items-center px-1">
+        <a href="index.html" class="w-9 h-9 bg-white text-rose-500 rounded-full shadow-sm border border-rose-100 flex items-center justify-center active:scale-95 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg>
+        </a>
+        <div class="text-center">
+            <h1 class="text-lg sm:text-xl font-black text-rose-500 flex items-center justify-center gap-1.5">
+                <span>📊</span> 恋爱时光机
+            </h1>
+            <p class="text-[10px] text-rose-400 font-bold" id="recapStatusLine">正在穿梭回忆时间线...</p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="openPosterModal()" class="h-9 px-2.5 rounded-full bg-gradient-to-r from-rose-400 to-pink-500 text-white text-xs font-black shadow-sm active:scale-95 transition">🖼️ 海报</button>
+            <button type="button" onclick="loadAllData(true)" title="刷新" class="w-9 h-9 bg-white text-rose-400 rounded-full shadow-sm border border-rose-100 flex items-center justify-center active:scale-95 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            </button>
+        </div>
+    </header>
+
+    <main class="w-full max-w-md flex flex-col items-center gap-3">
+
+        <!-- Hero 在一起天数卡 -->
+        <div class="w-full bg-gradient-to-br from-rose-400 via-pink-500 to-indigo-400 rounded-3xl p-4 text-white shadow-md relative overflow-hidden">
+            <div class="absolute -right-4 -top-4 text-7xl opacity-15 pointer-events-none">💞</div>
+            <div class="text-[11px] font-bold text-rose-100">哼哼 💞 亲亲 · 秘密基地全站时光总览</div>
+            <div class="flex items-baseline gap-2 mt-1">
+                <span class="text-4xl font-black" id="heroDays">--</span>
+                <span class="text-sm font-bold text-rose-100">天的双向奔赴</span>
+            </div>
+            <div class="text-[11px] text-white/90 mt-1" id="heroStartText">起点日期读取中...</div>
+        </div>
+
+        <!-- 1. 那年今日 / 历史上的今天 -->
+        <section class="w-full bg-white/95 rounded-3xl p-4 shadow-sm border border-rose-100">
+            <div class="flex items-center justify-between mb-2.5">
+                <h2 class="text-sm font-black text-rose-500 flex items-center gap-1.5"><span>🕰️</span> <span id="onThisDayHeading">那年今日 · 回忆胶囊</span></h2>
+                <span id="onThisDayDateBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-500 border border-rose-100">--</span>
+            </div>
+            <div id="onThisDayContainer" class="space-y-2">
+                <div class="text-xs text-gray-400 py-4 text-center">正在翻找往年今日的甜蜜足迹...</div>
+            </div>
+        </section>
+
+        <!-- 2. 周期报告切换 -->
+        <div class="grid grid-cols-4 gap-1 w-full p-1 bg-white/90 rounded-full shadow-sm border border-rose-100">
+            <button type="button" onclick="switchPeriod('month')" id="perBtn-month" class="py-1.5 rounded-full text-xs font-black bg-gradient-to-r from-rose-400 to-pink-500 text-white shadow-xs">本月</button>
+            <button type="button" onclick="switchPeriod('prevMonth')" id="perBtn-prevMonth" class="py-1.5 rounded-full text-xs font-bold text-rose-400">上月</button>
+            <button type="button" onclick="switchPeriod('year')" id="perBtn-year" class="py-1.5 rounded-full text-xs font-bold text-rose-400">今年</button>
+            <button type="button" onclick="switchPeriod('all')" id="perBtn-all" class="py-1.5 rounded-full text-xs font-bold text-rose-400">全部</button>
+        </div>
+
+        <!-- KPI 数据九宫/八宫格 -->
+        <section id="kpiGrid" class="w-full grid grid-cols-2 gap-2.5"></section>
+
+        <!-- 双人贡献对比 & 积分榜 -->
+        <section class="w-full bg-white/95 rounded-3xl p-4 shadow-sm border border-rose-100 space-y-3">
+            <div class="flex items-center justify-between">
+                <h2 class="text-sm font-black text-gray-800">🏆 哼哼 vs 亲亲 默契度榜</h2>
+                <span id="periodLabelTag" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-600 border border-amber-200">本月统计</span>
+            </div>
+            <div id="comparisonBars" class="space-y-3 text-xs"></div>
+        </section>
+
+        <!-- 一句话温暖亮点 -->
+        <section id="highlightBox" class="w-full bg-gradient-to-r from-amber-50 via-rose-50 to-pink-50 rounded-3xl p-4 border border-rose-100 text-xs text-gray-700 leading-relaxed"></section>
+    </main>
+
+    <!-- 回忆海报弹窗 -->
+    <div id="posterModal" class="fixed inset-0 bg-black/65 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" onclick="if(event.target===this) closePosterModal()">
+        <div class="bg-white rounded-[2rem] w-full max-w-sm p-4 shadow-2xl border-2 border-rose-100 flex flex-col max-h-[90dvh]">
+            <div class="flex items-center justify-between mb-2.5 shrink-0">
+                <h3 class="text-sm font-black text-rose-500">🖼️ 专属恋爱报告海报</h3>
+                <button type="button" onclick="closePosterModal()" class="w-7 h-7 rounded-full bg-rose-50 text-gray-400 font-bold text-xs flex items-center justify-center">✕</button>
+            </div>
+            <div class="flex-1 overflow-y-auto flex justify-center bg-rose-50/40 rounded-2xl p-2 mb-3">
+                <canvas id="posterCanvas" width="750" height="1060" class="w-full h-auto rounded-xl shadow-md bg-white"></canvas>
+            </div>
+            <button type="button" onclick="downloadPoster()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-rose-400 to-pink-500 text-white text-xs font-black shadow-sm shrink-0">⬇️ 保存高清海报</button>
+        </div>
+    </div>
+
+    <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-gray-900/90 text-white px-5 py-2.5 rounded-full shadow-lg text-xs font-bold hidden pointer-events-none z-[120] whitespace-nowrap"></div>
+
+    <script>
+        if (!LoveCommon.requireAuth('index.html')) throw new Error('Auth required');
+        const GITHUB_TOKEN = LoveCommon.getToken();
+
+        let store = {
+            djs: {}, hrj: {}, qrj: {}, photos: {}, travel: {},
+            dag: {}, first: {}, hehao: {}, qd: {}, qa: {},
+            hck: {}, qck: {}, cw: {}, cw2: {}
+        };
+        let currentPeriod = 'month';
+        let currentSummary = null;
+
+        function escapeHtml(s) { return LoveCommon.escapeHtml(s); }
+
+        function parseTs(v) {
+            if (!v && v !== 0) return 0;
+            if (typeof v === 'number' && Number.isFinite(v)) {
+                return v < 1e12 ? v * 1000 : v;
+            }
+            const s = String(v).trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+                const d = LoveCommon.parseLocalYMD(s);
+                return d ? d.getTime() : 0;
+            }
+            const t = Date.parse(s.replace(/-/g, '/'));
+            return Number.isFinite(t) ? t : 0;
+        }
+
+        function getPeriodRange(period) {
+            const now = new Date();
+            const y = now.getFullYear(), m = now.getMonth();
+            if (period === 'month') {
+                return { label: `${y}年${m + 1}月`, start: new Date(y, m, 1).getTime(), end: Infinity };
+            }
+            if (period === 'prevMonth') {
+                const pm = m === 0 ? 11 : m - 1;
+                const py = m === 0 ? y - 1 : y;
+                return { label: `${py}年${pm + 1}月`, start: new Date(py, pm, 1).getTime(), end: new Date(y, m, 1).getTime() };
+            }
+            if (period === 'year') {
+                return { label: `${y}年度`, start: new Date(y, 0, 1).getTime(), end: Infinity };
+            }
+            return { label: '全部恋爱时光', start: 0, end: Infinity };
+        }
+
+        function inRange(ts, range) {
+            if (!ts) return range.start === 0;
+            return ts >= range.start && ts < range.end;
+        }
+
+        async function loadAllData(manual = false) {
+            const files = [
+                ['djs', 'data/djs.json'], ['hrj', 'data/Hrj.json'], ['qrj', 'data/Qrj.json'],
+                ['photos', 'data/Photos.json'], ['travel', 'data/Travel.json'], ['dag', 'data/dag.json'],
+                ['first', 'data/FirstTimes.json'], ['hehao', 'data/hehao.json'], ['qd', 'data/qd.json'],
+                ['qa', 'data/daily_qa.json'], ['hck', 'data/hck.json'], ['qck', 'data/qck.json'],
+                ['cw', 'data/cw.json'], ['cw2', 'data/cw2.json']
+            ];
+            const results = await Promise.all(
+                files.map(([, path]) => LoveCommon.fetchJson(path, { token: GITHUB_TOKEN, useEtagCache: true }).catch(() => ({ ok: false })))
+            );
+            files.forEach(([key], idx) => {
+                if (results[idx] && results[idx].ok && results[idx].data) {
+                    store[key] = results[idx].data;
+                }
+            });
+            document.getElementById('recapStatusLine').innerText = '已汇总全站 14 份云端记忆档案 ✨';
+            renderHeroAndOnThisDay();
+            renderPeriodStats();
+            if (manual) LoveCommon.showToast('时光档案已刷新 🔄');
+        }
+
+        function collectTimelineMemories() {
+            const memories = [];
+            const pushMem = (ts, type, icon, title, desc, url) => {
+                if (!ts || !Number.isFinite(ts)) return;
+                const d = new Date(ts);
+                if (isNaN(d.getTime())) return;
+                memories.push({
+                    ts, type, icon, title, desc, url,
+                    ymd: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+                    md: `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+                    year: d.getFullYear()
+                });
+            };
+
+            [['哼哼', store.hrj], ['亲亲', store.qrj]].forEach(([who, dObj]) => {
+                const list = Array.isArray(dObj?.diaries) ? dObj.diaries : [];
+                list.forEach(d => {
+                    const ts = parseTs(d.time || d.timestamp);
+                    if (d.unlockTime && Date.now() < d.unlockTime) return;
+                    pushMem(ts, '悄悄话', '💌', `${who}写的悄悄话`, String(d.content || '').slice(0, 48), 'diary.html');
+                });
+            });
+
+            (Array.isArray(store.photos?.photos) ? store.photos.photos : []).forEach(p => {
+                const ts = parseTs(p.date || p.id);
+                pushMem(ts, '照片墙', '🖼️', `${p.uploader || ''}上传的瞬间`, p.caption || p.location || '定格一张美好照片', 'photowall.html');
+            });
+
+            (Array.isArray(store.travel?.posts) ? store.travel.posts : []).forEach(tr => {
+                const ts = parseTs(tr.date || tr.time || tr.id);
+                pushMem(ts, '旅游足迹', '🗺️', `一起去过 ${tr.city || '远方'}`, tr.note || tr.title || '留下两人的旅行脚印', 'travel.html');
+            });
+
+            (Array.isArray(store.dag?.events) ? store.dag.events : []).forEach(ev => {
+                const ts = parseTs(ev.happenTime || ev.createTime);
+                pushMem(ts, '档案馆', '📖', ev.title || '纪念档案', String(ev.description || '').slice(0, 48), 'djs.html?tab=dag');
+            });
+
+            (Array.isArray(store.first?.events) ? store.first.events : []).forEach(fe => {
+                const ts = parseTs(fe.date || fe.timestamp);
+                pushMem(ts, '第一次', '✨', fe.title || '难忘的第一次', String(fe.detail || '').slice(0, 48), 'djs.html?tab=first');
+            });
+            return memories;
+        }
+
+        function renderHeroAndOnThisDay() {
+            const startStr = (store.djs && store.djs.startDate) || '2023-05-20T13:14:00';
+            const startMs = Date.parse(String(startStr).replace('T', ' ').replace(/-/g, '/')) || Date.now();
+            const days = Math.max(1, Math.floor((Date.now() - startMs) / 86400000) + 1);
+            document.getElementById('heroDays').innerText = String(days);
+            document.getElementById('heroStartText').innerText = `始于 ${String(startStr).slice(0, 10)} · 共度每一个朝夕`;
+
+            const now = new Date();
+            const todayMD = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            const curYear = now.getFullYear();
+            document.getElementById('onThisDayDateBadge').innerText = todayMD;
+
+            const memories = collectTimelineMemories();
+            let hits = memories.filter(m => m.md === todayMD && m.year < curYear).sort((a, b) => a.ts - b.ts);
+            let modeLabel = '那年今日 · 回忆胶囊';
+            if (!hits.length) {
+                const d30 = new Date(Date.now() - 30 * 86400000);
+                const d30Str = `${d30.getFullYear()}-${String(d30.getMonth() + 1).padStart(2, '0')}-${String(d30.getDate()).padStart(2, '0')}`;
+                hits = memories.filter(m => m.ymd === d30Str);
+                if (hits.length) modeLabel = '30 天前的今天 · 时光重温';
+            }
+            if (!hits.length && memories.length) {
+                modeLabel = '往日精选回忆 · 随机拾光';
+                const older = memories.filter(m => Date.now() - m.ts > 7 * 86400000);
+                const pool = older.length ? older : memories;
+                const seed = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
+                hits = [pool[seed % pool.length]];
+            }
+
+            document.getElementById('onThisDayHeading').innerText = modeLabel;
+            const box = document.getElementById('onThisDayContainer');
+            if (!hits.length) {
+                box.innerHTML = `<div class="text-xs text-gray-400 py-4 text-center">还没有足够的历史记录，继续一起攒回忆吧 💕</div>`;
+                return;
+            }
+            box.innerHTML = hits.slice(0, 4).map(h => `
+                <a href="${h.url}" class="block bg-rose-50/70 hover:bg-rose-100/70 border border-rose-100 rounded-2xl p-3 transition">
+                    <div class="flex items-center justify-between text-[10px] font-bold text-rose-400 mb-0.5">
+                        <span>${h.icon} ${escapeHtml(h.type)}</span>
+                        <span>${escapeHtml(h.ymd)}</span>
+                    </div>
+                    <div class="text-xs font-black text-gray-800 truncate">${escapeHtml(h.title)}</div>
+                    ${h.desc ? `<div class="text-[11px] text-gray-500 mt-0.5 truncate">${escapeHtml(h.desc)}</div>` : ''}
+                </a>
+            `).join('');
+        }
+
+        function switchPeriod(per) {
+            currentPeriod = per;
+            ['month', 'prevMonth', 'year', 'all'].forEach(p => {
+                const btn = document.getElementById(`perBtn-${p}`);
+                if (!btn) return;
+                btn.className = p === per
+                    ? 'py-1.5 rounded-full text-xs font-black bg-gradient-to-r from-rose-400 to-pink-500 text-white shadow-xs'
+                    : 'py-1.5 rounded-full text-xs font-bold text-rose-400';
+            });
+            renderPeriodStats();
+        }
+
+        function renderPeriodStats() {
+            const range = getPeriodRange(currentPeriod);
+            document.getElementById('periodLabelTag').innerText = range.label;
+
+            const hDiaries = (Array.isArray(store.hrj?.diaries) ? store.hrj.diaries : []).filter(d => inRange(parseTs(d.time || d.timestamp), range));
+            const qDiaries = (Array.isArray(store.qrj?.diaries) ? store.qrj.diaries : []).filter(d => inRange(parseTs(d.time || d.timestamp), range));
+            const hWords = hDiaries.reduce((s, d) => s + String(d.content || '').length, 0);
+            const qWords = qDiaries.reduce((s, d) => s + String(d.content || '').length, 0);
+            const totalDiary = hDiaries.length + qDiaries.length;
+            const totalWords = hWords + qWords;
+
+            const photosAll = Array.isArray(store.photos?.photos) ? store.photos.photos : [];
+            const photos = photosAll.filter(p => inRange(parseTs(p.date || p.id), range));
+            const hPhotos = photos.filter(p => p.uploader === '哼哼').length;
+            const qPhotos = photos.filter(p => p.uploader === '亲亲').length;
+            const totalLikes = photos.reduce((s, p) => s + (Array.isArray(p.likes) ? p.likes.length : 0), 0);
+
+            const travelPosts = (Array.isArray(store.travel?.posts) ? store.travel.posts : []).filter(t => inRange(parseTs(t.date || t.time || t.id), range));
+            const citiesSet = new Set(travelPosts.map(t => t.city).filter(Boolean));
+
+            const dagEvents = (Array.isArray(store.dag?.events) ? store.dag.events : []).filter(e => inRange(parseTs(e.happenTime || e.createTime), range));
+            const firstEvents = (Array.isArray(store.first?.events) ? store.first.events : []).filter(e => inRange(parseTs(e.date || e.timestamp), range));
+
+            let qaCount = 0;
+            Object.entries(store.qa || {}).forEach(([ymd, rec]) => {
+                const ts = parseTs(ymd);
+                if (inRange(ts, range) && rec && rec.answers && (rec.answers['哼哼'] || rec.answers['亲亲'])) qaCount++;
+            });
+
+            const qdLog = store.qd?.logs || {};
+            let qdDays = 0;
+            Object.keys(qdLog).forEach(ymd => {
+                if (inRange(parseTs(ymd), range)) qdDays++;
+            });
+            const telegrams = (Array.isArray(store.hehao?.telegrams) ? store.hehao.telegrams : []).filter(t => inRange(parseTs(t.time), range)).length;
+
+            const hPts = Number(store.hck?.points || 0);
+            const qPts = Number(store.qck?.points || 0);
+            const sumWalletHistory = (ck) => {
+                const hist = Array.isArray(ck?.history) ? ck.history : [];
+                let earned = 0, spent = 0;
+                hist.forEach(h => {
+                    if (!inRange(parseTs(h.time), range)) return;
+                    const d = Number(h.delta || 0);
+                    if (d > 0) earned += d;
+                    else if (d < 0) spent += Math.abs(d);
+                });
+                return { earned, spent };
+            };
+            const hStat = sumWalletHistory(store.hck);
+            const qStat = sumWalletHistory(store.qck);
+
+            const lv1 = store.cw?.level || 1;
+            const lv2 = store.cw2?.name ? ` · 二宝Lv.${store.cw2.level || 1}` : '';
+
+            currentSummary = {
+                label: range.label,
+                days: document.getElementById('heroDays').innerText,
+                totalDiary, totalWords,
+                photoCount: photos.length, totalLikes,
+                cityCount: citiesSet.size, travelCount: travelPosts.length,
+                archiveCount: dagEvents.length + firstEvents.length,
+                qaCount, telegrams, hPts, qPts,
+                quote: (hDiaries[0]?.content || qDiaries[0]?.content || dagEvents[0]?.description || '每一次用心记录，都是未来回望时的光 ✨')
+            };
+
+            const kpis = [
+                { icon: '💌', title: '悄悄话', val: `${totalDiary} 篇`, sub: `共写了 ${totalWords} 字心动` },
+                { icon: '🖼️', title: '定格照片', val: `${photos.length} 张`, sub: `收获 ${totalLikes} 次贴贴点赞` },
+                { icon: '🗺️', title: '城市足迹', val: `${citiesSet.size} 城`, sub: `${travelPosts.length} 条旅途动态` },
+                { icon: '⏳', title: '档案 & 第一次', val: `${dagEvents.length + firstEvents.length} 条`, sub: `档案 ${dagEvents.length} · 第一次 ${firstEvents.length}` },
+                { icon: '❓', title: '每日一问 / 打卡', val: `${qaCount} 问`, sub: `累计签到记录 ${qdDays} 天` },
+                { icon: '🐾', title: '养娃 & 温柔电报', val: `大宝Lv.${lv1}`, sub: `${telegrams} 封和好电报${lv2}` }
+            ];
+
+            document.getElementById('kpiGrid').innerHTML = kpis.map(k => `
+                <div class="bg-white/95 rounded-2xl p-3.5 shadow-xs border border-rose-100">
+                    <div class="text-xs font-bold text-gray-500 flex items-center gap-1"><span>${k.icon}</span><span>${k.title}</span></div>
+                    <div class="text-xl font-black text-rose-500 mt-1">${k.val}</div>
+                    <div class="text-[10px] text-gray-400 mt-0.5 truncate">${k.sub}</div>
+                </div>
+            `).join('');
+
+            const barRow = (title, hVal, qVal, unit) => {
+                const sum = Math.max(1, hVal + qVal);
+                const hPct = Math.round((hVal / sum) * 100);
+                return `
+                <div>
+                    <div class="flex justify-between text-[11px] font-bold mb-1">
+                        <span class="text-rose-500">哼哼 ${hVal}${unit}</span>
+                        <span class="text-gray-400">${title}</span>
+                        <span class="text-sky-500">亲亲 ${qVal}${unit}</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-sky-100 rounded-full overflow-hidden flex">
+                        <div class="h-full bg-rose-400 transition-all" style="width:${hVal + qVal === 0 ? 50 : hPct}%"></div>
+                    </div>
+                </div>`;
+            };
+
+            document.getElementById('comparisonBars').innerHTML =
+                barRow('悄悄话字数', hWords, qWords, '字') +
+                barRow('上传照片数', hPhotos, qPhotos, '张') +
+                barRow('当前积分金库', hPts, qPts, '分') +
+                `<div class="text-[10px] text-gray-400 pt-1 flex justify-between">
+                    <span>哼哼近记：+${hStat.earned} / -${hStat.spent}分</span>
+                    <span>亲亲近记：+${qStat.earned} / -${qStat.spent}分</span>
+                </div>`;
+
+            document.getElementById('highlightBox').innerHTML =
+                `<div class="font-black text-rose-500 mb-1">✨ ${escapeHtml(range.label)} · 时光寄语</div>` +
+                `<p>“${escapeHtml(String(currentSummary.quote).slice(0, 72))}”</p>`;
+        }
+
+        function openPosterModal() {
+            document.getElementById('posterModal').classList.remove('hidden');
+            drawPoster();
+        }
+        function closePosterModal() {
+            document.getElementById('posterModal').classList.add('hidden');
+        }
+
+        function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
+            const chars = Array.from(String(text || ''));
+            let line = '', lines = 0;
+            for (let i = 0; i < chars.length; i++) {
+                const test = line + chars[i];
+                if (ctx.measureText(test).width > maxWidth && line) {
+                    ctx.fillText(line, x, y + lines * lineHeight);
+                    line = chars[i];
+                    lines++;
+                    if (lines >= maxLines) return;
+                } else {
+                    line = test;
+                }
+            }
+            if (line && lines < maxLines) ctx.fillText(line, x, y + lines * lineHeight);
+        }
+
+        function drawPoster() {
+            const canvas = document.getElementById('posterCanvas');
+            if (!canvas || !currentSummary) return;
+            const ctx = canvas.getContext('2d');
+            const W = canvas.width, H = canvas.height;
+
+            const grad = ctx.createLinearGradient(0, 0, 0, H);
+            grad.addColorStop(0, '#fff5f7');
+            grad.addColorStop(0.5, '#ffffff');
+            grad.addColorStop(1, '#fffbeb');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.strokeStyle = '#fecdd3';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(26, 26, W - 52, H - 52);
+
+            ctx.fillStyle = '#f43f5e';
+            ctx.font = 'bold 26px sans-serif';
+            ctx.fillText('OUR SECRET BASE · LOVE REPORT', 60, 90);
+
+            ctx.fillStyle = '#1e293b';
+            ctx.font = '900 48px sans-serif';
+            ctx.fillText(`${currentSummary.label}恋爱月报`, 60, 152);
+
+            ctx.fillStyle = '#fb7185';
+            ctx.font = 'bold 28px sans-serif';
+            ctx.fillText(`哼哼 💞 亲亲 · 在一起第 ${currentSummary.days} 天`, 60, 202);
+
+            const cards = [
+                ['💌 悄悄话', `${currentSummary.totalDiary} 篇 / ${currentSummary.totalWords} 字`],
+                ['🖼️ 甜蜜照片', `${currentSummary.photoCount} 张 / ${currentSummary.totalLikes} 赞`],
+                ['🗺️ 足迹点亮', `${currentSummary.cityCount} 座城 (${currentSummary.travelCount}条)`],
+                ['⏳ 记忆存档', `${currentSummary.archiveCount} 条档案与第一次`],
+                ['❓ 每日问答', `${currentSummary.qaCount} 次灵魂默契`],
+                ['🪙 金库余额', `哼哼 ${currentSummary.hPts} · 亲亲 ${currentSummary.qPts}`]
+            ];
+
+            cards.forEach((c, idx) => {
+                const col = idx % 2, row = Math.floor(idx / 2);
+                const x = 60 + col * 325, y = 250 + row * 165;
+                ctx.fillStyle = '#fff1f2';
+                ctx.beginPath();
+                ctx.roundRect(x, y, 305, 140, 24);
+                ctx.fill();
+                ctx.fillStyle = '#e11d48';
+                ctx.font = 'bold 24px sans-serif';
+                ctx.fillText(c[0], x + 24, y + 48);
+                ctx.fillStyle = '#334155';
+                ctx.font = '900 30px sans-serif';
+                ctx.fillText(c[1], x + 24, y + 100);
+            });
+
+            ctx.fillStyle = '#fffbeb';
+            ctx.beginPath();
+            ctx.roundRect(60, 765, W - 120, 175, 26);
+            ctx.fill();
+            ctx.fillStyle = '#d97706';
+            ctx.font = 'bold 22px sans-serif';
+            ctx.fillText('✨ 时光摘录', 90, 810);
+            ctx.fillStyle = '#475569';
+            ctx.font = 'bold 26px sans-serif';
+            wrapCanvasText(ctx, `“${currentSummary.quote}”`, 90, 858, W - 180, 38, 2);
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 22px sans-serif';
+            ctx.fillText(`生成于 ${LoveCommon.getLocalDateStr()} · 我们的秘密基地`, 60, 995);
+        }
+
+        function downloadPoster() {
+            const canvas = document.getElementById('posterCanvas');
+            if (!canvas) return;
+            const a = document.createElement('a');
+            a.download = `恋爱时光报告_${LoveCommon.getLocalDateStr()}.png`;
+            a.href = canvas.toDataURL('image/png');
+            a.click();
+            LoveCommon.showToast('海报已生成并开始下载 🖼️');
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadAllData(false);
+        });
+    </script>
+</body>
+</html>

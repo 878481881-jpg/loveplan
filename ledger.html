@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>共同小账本 💳🐷</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="秘密基地">
+    <meta id="themeColorMeta" name="theme-color" content="#fdf2f8">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="manifest" href="manifest.json">
+    <script src="common.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="common.css">
+    <style>
+        html {
+            height: 100dvh;
+            width: 100%;
+            overflow: hidden;
+            background-color: #fdf2f8;
+            -webkit-text-size-adjust: 100%;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            background-color: #fdf2f8;
+            background-image: radial-gradient(#fbcfe8 1px, transparent 1px);
+            background-size: 20px 20px;
+            height: 100dvh !important;
+            max-height: 100dvh !important;
+            min-height: 100dvh !important;
+            overflow: hidden !important;
+            overscroll-behavior: none;
+            padding-top: max(0.5rem, env(safe-area-inset-top)) !important;
+            padding-bottom: max(0.5rem, env(safe-area-inset-bottom)) !important;
+            padding-left: max(0.65rem, env(safe-area-inset-left));
+            padding-right: max(0.65rem, env(safe-area-inset-right));
+            box-sizing: border-box;
+        }
+        body > header { flex-shrink: 0 !important; margin-bottom: 0.45rem !important; }
+        body > main {
+            flex: 1 1 0% !important;
+            min-height: 0 !important;
+            max-height: 100% !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+            padding-bottom: 1.5rem;
+        }
+        body > main::-webkit-scrollbar { display: none; }
+        body > main > * { flex-shrink: 0; }
+    </style>
+</head>
+<body class="flex flex-col items-center px-3">
+
+    <header class="text-center max-w-md w-full flex justify-between items-center px-1">
+        <a href="index.html" class="w-9 h-9 bg-white text-rose-500 rounded-full shadow-sm border border-rose-100 flex items-center justify-center active:scale-95 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg>
+        </a>
+        <div class="text-center">
+            <h1 class="text-lg sm:text-xl font-black text-rose-500 flex items-center justify-center gap-1.5">
+                <span>💳</span> 共同小账本
+            </h1>
+            <p class="text-[10px] text-rose-400 font-bold">约会花销 · 共同基金 · AA 自动算账</p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="openAddLedgerModal()" class="h-9 px-3 rounded-full bg-gradient-to-r from-rose-400 to-pink-500 text-white text-xs font-black shadow-sm active:scale-95 transition">➕ 记一笔</button>
+            <button type="button" onclick="refreshLedger(true)" title="刷新" class="w-9 h-9 bg-white text-rose-400 rounded-full shadow-sm border border-rose-100 flex items-center justify-center active:scale-95 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            </button>
+        </div>
+    </header>
+
+    <main class="w-full max-w-md flex flex-col items-center gap-3">
+
+        <!-- 汇总大卡 -->
+        <div class="w-full bg-gradient-to-br from-rose-400 via-pink-500 to-amber-400 rounded-3xl p-4 text-white shadow-md space-y-3">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="shiftMonth(-1)" class="w-6 h-6 rounded-full bg-white/20 text-xs font-black flex items-center justify-center">‹</button>
+                    <span id="monthLabelText" class="text-xs font-black px-2 py-0.5 rounded-full bg-white/20">--</span>
+                    <button type="button" onclick="shiftMonth(1)" class="w-6 h-6 rounded-full bg-white/20 text-xs font-black flex items-center justify-center">›</button>
+                </div>
+                <button type="button" onclick="toggleShowAllMonths()" id="allMonthsBtn" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/20">看全部</button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <div class="text-[11px] text-rose-100">区间共同支出</div>
+                    <div class="text-2xl font-black mt-0.5">¥<span id="totalExpenseVal">0.00</span></div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-rose-100">🐷 共同约会基金余额</div>
+                    <div class="text-2xl font-black mt-0.5">¥<span id="fundBalanceVal">0.00</span></div>
+                </div>
+            </div>
+
+            <!-- AA 自动结算条 -->
+            <div id="settleStatusBar" class="bg-white/20 backdrop-blur-xs rounded-2xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                <span id="settleText" class="font-bold truncate">当前已两清 ✨</span>
+                <button type="button" id="settleActionBtn" onclick="confirmSettleUp()" class="hidden shrink-0 px-2.5 py-1 rounded-full bg-white text-rose-500 text-[11px] font-black shadow-xs">🤝 一键结清</button>
+            </div>
+        </div>
+
+        <!-- 分类花销占比 -->
+        <section class="w-full bg-white/95 rounded-3xl p-4 shadow-sm border border-rose-100">
+            <div class="flex items-center justify-between mb-2">
+                <h2 class="text-sm font-black text-gray-800">📊 分类支出分布</h2>
+                <span id="txCountBadge" class="text-[10px] font-bold text-rose-400">0 笔记录</span>
+            </div>
+            <div id="categoryBarsBox" class="space-y-2 text-xs"></div>
+        </section>
+
+        <!-- 收支流水列表 -->
+        <section class="w-full space-y-2">
+            <h2 class="text-xs font-black text-gray-500 px-1">📜 收支明细</h2>
+            <div id="ledgerList" class="space-y-2"></div>
+        </section>
+    </main>
+
+    <!-- 记一笔弹窗 -->
+    <div id="addLedgerModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" onclick="if(event.target===this) closeAddLedgerModal()">
+        <div class="bg-white rounded-[1.75rem] w-full max-w-sm p-5 shadow-2xl border-2 border-rose-100">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-base font-black text-rose-500">💳 记一笔共同收支</h3>
+                <button type="button" onclick="closeAddLedgerModal()" class="w-7 h-7 rounded-full bg-rose-50 text-gray-400 font-bold text-xs flex items-center justify-center">✕</button>
+            </div>
+            <div class="space-y-2.5 text-xs">
+                <div class="grid grid-cols-2 gap-1.5 bg-rose-50 p-1 rounded-xl">
+                    <button type="button" onclick="setFormType('expense')" id="lgTypeExpBtn" class="py-1.5 rounded-lg font-black bg-rose-500 text-white">💸 记花销</button>
+                    <button type="button" onclick="setFormType('deposit')" id="lgTypeDepBtn" class="py-1.5 rounded-lg font-bold text-rose-500">🐷 存约会基金</button>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="font-bold text-gray-500 block mb-1">金额 (元) <span class="text-rose-500">*</span></label>
+                        <input type="number" id="lgAmount" step="0.01" min="0.01" placeholder="0.00" class="w-full bg-rose-50/50 border border-rose-100 rounded-xl px-3 py-2 font-black text-sm text-rose-600 outline-none">
+                    </div>
+                    <div>
+                        <label class="font-bold text-gray-500 block mb-1">日期</label>
+                        <input type="date" id="lgDate" class="w-full bg-rose-50/50 border border-rose-100 rounded-xl px-2.5 py-2 font-bold outline-none">
+                    </div>
+                </div>
+
+                <div id="lgCatWrap">
+                    <label class="font-bold text-gray-500 block mb-1">分类</label>
+                    <div class="grid grid-cols-3 gap-1.5" id="lgCatGrid"></div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="font-bold text-gray-500 block mb-1">谁付的</label>
+                        <select id="lgPayer" class="w-full bg-rose-50/50 border border-rose-100 rounded-xl px-2.5 py-2 font-bold outline-none">
+                            <option value="哼哼">哼哼垫付</option>
+                            <option value="亲亲">亲亲垫付</option>
+                            <option value="fund">共同基金扣款</option>
+                        </select>
+                    </div>
+                    <div id="lgSplitWrap">
+                        <label class="font-bold text-gray-500 block mb-1">分摊方式</label>
+                        <select id="lgSplit" class="w-full bg-rose-50/50 border border-rose-100 rounded-xl px-2.5 py-2 font-bold outline-none">
+                            <option value="aa">AA 对半平摊</option>
+                            <option value="treat">请对方 (不计AA)</option>
+                            <option value="fund">从共同基金出</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="text" id="lgNote" maxlength="40" placeholder="说明（如：火锅/电影票）" class="bg-rose-50/50 border border-rose-100 rounded-xl px-3 py-2 font-medium outline-none select-text">
+                    <input type="text" id="lgCity" maxlength="16" placeholder="关联城市（可选）" class="bg-rose-50/50 border border-rose-100 rounded-xl px-3 py-2 font-medium outline-none select-text">
+                </div>
+            </div>
+
+            <div class="flex gap-2 mt-4">
+                <button type="button" onclick="closeAddLedgerModal()" class="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-600 text-xs font-bold">取消</button>
+                <button type="button" id="lgSaveBtn" onclick="saveLedgerEntry()" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-rose-400 to-pink-500 text-white text-xs font-black">保存 💾</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-gray-900/90 text-white px-5 py-2.5 rounded-full shadow-lg text-xs font-bold hidden pointer-events-none z-[120] whitespace-nowrap"></div>
+
+    <script>
+        if (!LoveCommon.requireAuth('index.html')) throw new Error('Auth required');
+        const GITHUB_TOKEN = LoveCommon.getToken();
+        const myIdentity = LoveCommon.getIdentity();
+        const partnerIdentity = LoveCommon.getPartner(myIdentity);
+        const LEDGER_FILE = 'data/ledger.json';
+        const CACHE_KEY = 'loveGacha_ledgerCache_v1';
+
+        const CATS = [
+            { id: 'food', icon: '🍽️', name: '美食' },
+            { id: 'fun', icon: '🎬', name: '娱乐' },
+            { id: 'travel', icon: '✈️', name: '旅行' },
+            { id: 'gift', icon: '🎁', name: '礼物' },
+            { id: 'home', icon: '🏠', name: '日用' },
+            { id: 'other', icon: '✨', name: '其他' }
+        ];
+
+        let ledgerData = { records: [] };
+        let currentMonth = LoveCommon.getLocalDateStr().slice(0, 7);
+        let showAllMonths = false;
+        let formType = 'expense';
+        let formCat = 'food';
+        let pendingSettle = null;
+
+        function escapeHtml(s) { return LoveCommon.escapeHtml(s); }
+        function showToast(msg) { LoveCommon.showToast(msg); }
+
+        function mergeDefaults(raw) {
+            const d = (raw && typeof raw === 'object') ? raw : {};
+            return { records: Array.isArray(d.records) ? d.records : [] };
+        }
+        function loadLocal() {
+            try {
+                const raw = localStorage.getItem(CACHE_KEY);
+                if (raw) ledgerData = mergeDefaults(JSON.parse(raw));
+            } catch (e) {}
+        }
+        function saveLocal() {
+            try { localStorage.setItem(CACHE_KEY, JSON.stringify(ledgerData)); } catch (e) {}
+        }
+
+        async function refreshLedger(manual = false) {
+            const res = await LoveCommon.fetchJson(LEDGER_FILE, { token: GITHUB_TOKEN });
+            if (res.ok && res.data) {
+                ledgerData = mergeDefaults(res.data);
+                saveLocal();
+            } else if (res.authError) {
+                return LoveCommon.requireAuth('index.html');
+            }
+            renderLedger();
+            if (manual) showToast('账本已同步 🔄');
+        }
+
+        function shiftMonth(delta) {
+            showAllMonths = false;
+            const [y, m] = currentMonth.split('-').map(Number);
+            const d = new Date(y, m - 1 + delta, 1);
+            currentMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            renderLedger();
+        }
+        function toggleShowAllMonths() {
+            showAllMonths = !showAllMonths;
+            renderLedger();
+        }
+
+        function computeBalances(records) {
+            let fundBalance = 0;
+            let hengNet = 0; // 正数代表 亲亲 应转给 哼哼
+            records.forEach(r => {
+                const amt = Number(r.amount || 0);
+                if (!Number.isFinite(amt) || amt <= 0) return;
+                if (r.type === 'deposit') {
+                    fundBalance += amt;
+                } else if (r.type === 'settle') {
+                    if (r.payer === '亲亲') hengNet -= amt;
+                    else if (r.payer === '哼哼') hengNet += amt;
+                } else {
+                    if (r.split === 'fund' || r.payer === 'fund') {
+                        fundBalance -= amt;
+                    } else if (r.split === 'aa') {
+                        if (r.payer === '哼哼') hengNet += amt / 2;
+                        else if (r.payer === '亲亲') hengNet -= amt / 2;
+                    }
+                }
+            });
+            return { fundBalance, hengNet };
+        }
+
+        function renderLedger() {
+            const allRecords = Array.isArray(ledgerData.records) ? ledgerData.records : [];
+            document.getElementById('monthLabelText').innerText = showAllMonths ? '全部月份' : currentMonth;
+            document.getElementById('allMonthsBtn').innerText = showAllMonths ? '看单月' : '看全部';
+
+            const filtered = showAllMonths
+                ? [...allRecords]
+                : allRecords.filter(r => String(r.date || '').startsWith(currentMonth));
+
+            filtered.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || Number(b.createdAt || 0) - Number(a.createdAt || 0));
+
+            const expenses = filtered.filter(r => r.type === 'expense');
+            const totalExp = expenses.reduce((s, r) => s + Number(r.amount || 0), 0);
+            document.getElementById('totalExpenseVal').innerText = totalExp.toFixed(2);
+
+            const { fundBalance, hengNet } = computeBalances(allRecords);
+            document.getElementById('fundBalanceVal').innerText = fundBalance.toFixed(2);
+            document.getElementById('txCountBadge').innerText = `${filtered.length} 笔记录`;
+
+            const settleText = document.getElementById('settleText');
+            const settleBtn = document.getElementById('settleActionBtn');
+            if (Math.abs(hengNet) < 0.05) {
+                pendingSettle = null;
+                settleText.innerText = 'AA 往来已两清 ✨';
+                settleBtn.classList.add('hidden');
+            } else if (hengNet > 0) {
+                pendingSettle = { from: '亲亲', to: '哼哼', amount: Number(hengNet.toFixed(2)) };
+                settleText.innerText = `AA 结算：亲亲 需转给 哼哼 ¥${pendingSettle.amount.toFixed(2)}`;
+                settleBtn.classList.remove('hidden');
+            } else {
+                pendingSettle = { from: '哼哼', to: '亲亲', amount: Number((-hengNet).toFixed(2)) };
+                settleText.innerText = `AA 结算：哼哼 需转给 亲亲 ¥${pendingSettle.amount.toFixed(2)}`;
+                settleBtn.classList.remove('hidden');
+            }
+
+            const catTotals = {};
+            CATS.forEach(c => { catTotals[c.id] = 0; });
+            expenses.forEach(e => {
+                const k = catTotals[e.category] !== undefined ? e.category : 'other';
+                catTotals[k] += Number(e.amount || 0);
+            });
+            const barsHtml = CATS.map(c => {
+                const val = catTotals[c.id];
+                const pct = totalExp > 0 ? Math.round((val / totalExp) * 100) : 0;
+                return `
+                <div>
+                    <div class="flex justify-between text-[11px] font-bold mb-0.5">
+                        <span>${c.icon} ${c.name}</span>
+                        <span class="text-gray-600">¥${val.toFixed(2)} (${pct}%)</span>
+                    </div>
+                    <div class="w-full h-2 bg-rose-50 rounded-full overflow-hidden">
+                        <div class="h-full bg-gradient-to-r from-rose-400 to-amber-400 rounded-full" style="width:${pct}%"></div>
+                    </div>
+                </div>`;
+            }).join('');
+            document.getElementById('categoryBarsBox').innerHTML = barsHtml;
+
+            const listEl = document.getElementById('ledgerList');
+            if (!filtered.length) {
+                listEl.innerHTML = `<div class="bg-white/90 rounded-2xl p-8 text-center border border-rose-100 text-xs text-gray-400">当前区间还没有记录，点击右上角「➕ 记一笔」吧~</div>`;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(r => {
+                const isDeposit = r.type === 'deposit';
+                const isSettle = r.type === 'settle';
+                const cat = CATS.find(c => c.id === r.category) || CATS[5];
+                const badge = isDeposit ? '🐷 存入基金' : (isSettle ? '🤝 AA结清' : (r.split === 'aa' ? 'AA平摊' : (r.split === 'fund' || r.payer === 'fund' ? '共同基金' : '请客')));
+                const payerTxt = r.payer === 'fund' ? '共同基金' : r.payer;
+                return `
+                <div class="bg-white/95 rounded-2xl p-3 border border-rose-100 shadow-xs flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-9 h-9 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-lg shrink-0">${isDeposit ? '🐷' : (isSettle ? '🤝' : cat.icon)}</div>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-xs font-black text-gray-800 truncate">${escapeHtml(r.note || (isDeposit ? '存入约会基金' : (isSettle ? 'AA 往来结清' : cat.name)))}</span>
+                                ${r.city ? `<span class="text-[9px] font-bold bg-sky-50 text-sky-600 px-1.5 py-0.5 rounded-full">📍${escapeHtml(r.city)}</span>` : ''}
+                            </div>
+                            <div class="text-[10px] text-gray-400 mt-0.5">${escapeHtml(r.date || '')} · ${escapeHtml(payerTxt)} · ${badge}</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <span class="text-sm font-black ${isDeposit ? 'text-emerald-600' : (isSettle ? 'text-sky-600' : 'text-rose-500')}">${isDeposit ? '+' : ''}¥${Number(r.amount || 0).toFixed(2)}</span>
+                        <button type="button" onclick="deleteLedgerEntry(${Number(r.id)})" class="text-[11px] text-gray-300 hover:text-rose-500 font-bold">✕</button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function setFormType(t) {
+            formType = t;
+            document.getElementById('lgTypeExpBtn').className = t === 'expense' ? 'py-1.5 rounded-lg font-black bg-rose-500 text-white' : 'py-1.5 rounded-lg font-bold text-rose-500';
+            document.getElementById('lgTypeDepBtn').className = t === 'deposit' ? 'py-1.5 rounded-lg font-black bg-rose-500 text-white' : 'py-1.5 rounded-lg font-bold text-rose-500';
+            document.getElementById('lgCatWrap').classList.toggle('hidden', t === 'deposit');
+            document.getElementById('lgSplitWrap').classList.toggle('hidden', t === 'deposit');
+            const payerSel = document.getElementById('lgPayer');
+            if (t === 'deposit' && payerSel.value === 'fund') payerSel.value = myIdentity;
+        }
+        function setFormCat(c) {
+            formCat = c;
+            document.getElementById('lgCatGrid').innerHTML = CATS.map(ct => `
+                <button type="button" onclick="setFormCat('${ct.id}')" class="py-1.5 rounded-xl text-[11px] font-bold border ${ct.id === formCat ? 'bg-rose-500 text-white border-rose-500' : 'bg-white text-gray-600 border-rose-100'}">${ct.icon} ${ct.name}</button>
+            `).join('');
+        }
+
+        function openAddLedgerModal() {
+            document.getElementById('lgAmount').value = '';
+            document.getElementById('lgDate').value = LoveCommon.getLocalDateStr();
+            document.getElementById('lgNote').value = '';
+            document.getElementById('lgCity').value = '';
+            document.getElementById('lgPayer').value = myIdentity;
+            document.getElementById('lgSplit').value = 'aa';
+            setFormType('expense');
+            setFormCat('food');
+            document.getElementById('addLedgerModal').classList.remove('hidden');
+        }
+        function closeAddLedgerModal() { document.getElementById('addLedgerModal').classList.add('hidden'); }
+
+        async function saveLedgerEntry() {
+            const amount = parseFloat(document.getElementById('lgAmount').value);
+            const date = document.getElementById('lgDate').value || LoveCommon.getLocalDateStr();
+            const payer = document.getElementById('lgPayer').value;
+            const split = document.getElementById('lgSplit').value;
+            const note = document.getElementById('lgNote').value.trim();
+            const city = document.getElementById('lgCity').value.trim();
+            if (!Number.isFinite(amount) || amount <= 0) return showToast('请输入大于 0 的金额哦~');
+
+            const btn = document.getElementById('lgSaveBtn');
+            btn.disabled = true;
+            try {
+                const entry = {
+                    id: Date.now(),
+                    type: formType,
+                    amount: Math.round(amount * 100) / 100,
+                    category: formType === 'deposit' ? 'fund' : formCat,
+                    payer: formType === 'deposit' && payer === 'fund' ? myIdentity : payer,
+                    split: formType === 'deposit' ? 'deposit' : (payer === 'fund' ? 'fund' : split),
+                    date,
+                    note,
+                    city,
+                    createdAt: Date.now()
+                };
+                const res = await LoveCommon.mutateJson(LEDGER_FILE, (draft) => {
+                    const m = mergeDefaults(draft);
+                    m.records.unshift(entry);
+                    return m;
+                }, { token: GITHUB_TOKEN, defaultValue: ledgerData, loadingText: '正在同步小账本...', message: `Add ledger ${entry.amount}` });
+                if (res.ok && res.data) {
+                    ledgerData = mergeDefaults(res.data);
+                    saveLocal();
+                    closeAddLedgerModal();
+                    currentMonth = date.slice(0, 7);
+                    showAllMonths = false;
+                    renderLedger();
+                    showToast('已记入共同小账本 💳');
+                }
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function confirmSettleUp() {
+            if (!pendingSettle) return;
+            const s = pendingSettle;
+            if (!confirm(`确认记录一笔「${s.from} 向 ${s.to} 转账 ¥${s.amount.toFixed(2)}」并两清 AA 差额吗？`)) return;
+            const res = await LoveCommon.mutateJson(LEDGER_FILE, (draft) => {
+                const m = mergeDefaults(draft);
+                m.records.unshift({
+                    id: Date.now(),
+                    type: 'settle',
+                    amount: s.amount,
+                    category: 'other',
+                    payer: s.from,
+                    split: 'settle',
+                    date: LoveCommon.getLocalDateStr(),
+                    note: `${s.from} 转给 ${s.to}（AA结清）`,
+                    city: '',
+                    createdAt: Date.now()
+                });
+                return m;
+            }, { token: GITHUB_TOKEN, defaultValue: ledgerData, loadingText: '正在记录 AA 结清...', message: `Settle up ${s.amount}` });
+            if (res.ok && res.data) {
+                ledgerData = mergeDefaults(res.data);
+                saveLocal();
+                renderLedger();
+                showToast('AA 差额已结清啦 ✨');
+            }
+        }
+
+        async function deleteLedgerEntry(id) {
+            if (!confirm('确定删除这笔账单记录吗？')) return;
+            const res = await LoveCommon.mutateJson(LEDGER_FILE, (draft) => {
+                const m = mergeDefaults(draft);
+                m.records = m.records.filter(x => x.id !== id);
+                return m;
+            }, { token: GITHUB_TOKEN, defaultValue: ledgerData, message: `Delete ledger ${id}` });
+            if (res.ok && res.data) {
+                ledgerData = mergeDefaults(res.data);
+                saveLocal();
+                renderLedger();
+                showToast('已删除该笔记录 🗑️');
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadLocal();
+            renderLedger();
+            refreshLedger(false);
+        });
+    </script>
+</body>
+</html>

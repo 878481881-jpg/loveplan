@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>双人默契游乐场 🎨🕹️</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="秘密基地">
+    <meta id="themeColorMeta" name="theme-color" content="#fdf2f8">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="manifest" href="manifest.json">
+    <script src="common.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="common.css">
+    <style>
+        html {
+            height: 100dvh;
+            width: 100%;
+            overflow: hidden;
+            background-color: #fdf2f8;
+            -webkit-text-size-adjust: 100%;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            background-color: #fdf2f8;
+            background-image: radial-gradient(#fbcfe8 1px, transparent 1px);
+            background-size: 20px 20px;
+            height: 100dvh !important;
+            max-height: 100dvh !important;
+            min-height: 100dvh !important;
+            overflow: hidden !important;
+            overscroll-behavior: none;
+            padding-top: max(0.5rem, env(safe-area-inset-top)) !important;
+            padding-bottom: max(0.5rem, env(safe-area-inset-bottom)) !important;
+            padding-left: max(0.65rem, env(safe-area-inset-left));
+            padding-right: max(0.65rem, env(safe-area-inset-right));
+            box-sizing: border-box;
+        }
+        body > header { flex-shrink: 0 !important; margin-bottom: 0.45rem !important; }
+        body > main {
+            flex: 1 1 0% !important;
+            min-height: 0 !important;
+            max-height: 100% !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+            padding-bottom: 1.5rem;
+        }
+        body > main::-webkit-scrollbar { display: none; }
+        body > main > * { flex-shrink: 0; }
+        canvas { touch-action: none; }
+    </style>
+</head>
+<body class="flex flex-col items-center px-3 select-none">
+
+    <header class="text-center max-w-md w-full flex justify-between items-center px-1">
+        <a href="index.html" class="w-9 h-9 bg-white text-rose-500 rounded-full shadow-sm border border-rose-100 flex items-center justify-center active:scale-95 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg>
+        </a>
+        <div class="text-center">
+            <h1 class="text-lg sm:text-xl font-black text-rose-500 flex items-center justify-center gap-1.5">
+                <span>🎨</span> 双人默契游乐场
+            </h1>
+            <p class="text-[10px] text-rose-400 font-bold">你画我猜 · 默契问答 · 共同涂鸦墙</p>
+        </div>
+        <button type="button" onclick="refreshPlay(true)" title="刷新" class="w-9 h-9 bg-white text-rose-400 rounded-full shadow-sm border border-rose-100 flex items-center justify-center active:scale-95 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+        </button>
+    </header>
+
+    <main class="w-full max-w-md flex flex-col items-center gap-3">
+        <!-- 顶部 3 Tab -->
+        <div class="grid grid-cols-3 gap-1 w-full p-1 bg-white/90 rounded-full shadow-sm border border-rose-100">
+            <button type="button" onclick="switchPlayTab('draw')" id="playTab-draw" class="py-2 rounded-full text-xs font-black bg-gradient-to-r from-rose-400 to-pink-500 text-white shadow-xs">🎨 你画我猜</button>
+            <button type="button" onclick="switchPlayTab('quiz')" id="playTab-quiz" class="py-2 rounded-full text-xs font-bold text-rose-400 hover:bg-rose-50">💘 默契测验</button>
+            <button type="button" onclick="switchPlayTab('wall')" id="playTab-wall" class="py-2 rounded-full text-xs font-bold text-rose-400 hover:bg-rose-50">🖼️ 涂鸦墙</button>
+        </div>
+
+        <!-- ==================== Tab 1: 异步你画我猜 ==================== -->
+        <section id="playView-draw" class="w-full space-y-3">
+            <!-- 对方画给我猜的题目 -->
+            <div id="partnerPendingDrawBox" class="space-y-2.5"></div>
+
+            <!-- 我画给对方还没被猜中的 -->
+            <div id="myPendingDrawBox" class="space-y-2"></div>
+
+            <!-- 画一题给 TA 猜 -->
+            <div class="bg-white/95 rounded-3xl p-4 shadow-sm border border-rose-100 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-sm font-black text-rose-500">🖌️ 画一题给 <span id="drawTargetPartner">TA</span> 猜</h2>
+                    <span class="text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">猜中双方各 +2分</span>
+                </div>
+
+                <div class="flex gap-1.5 items-center">
+                    <input type="text" id="drawWordInput" maxlength="12" placeholder="题目词（或点右侧随机出题）" class="flex-1 bg-rose-50/50 border border-rose-100 rounded-xl px-3 py-1.5 text-xs font-black text-slate-700 outline-none select-text">
+                    <button type="button" onclick="pickRandomDrawWord()" class="px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 text-[11px] font-bold shrink-0">🎲 随机词</button>
+                </div>
+                <input type="text" id="drawHintInput" maxlength="20" placeholder="给TA的提示（如：2个字 · 吃的）" class="w-full bg-rose-50/30 border border-rose-100 rounded-xl px-3 py-1 text-[11px] font-medium text-gray-600 outline-none select-text">
+
+                <div class="border-2 border-rose-100 rounded-2xl overflow-hidden bg-white">
+                    <canvas id="drawCanvas" width="420" height="290" class="w-full h-auto block cursor-crosshair"></canvas>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div class="flex items-center gap-1.5" id="drawColorBar"></div>
+                    <div class="flex items-center gap-1 text-[11px]">
+                        <button type="button" onclick="setDrawSize(3)" id="dSz3" class="px-2 py-1 rounded-lg bg-rose-500 text-white font-bold">细</button>
+                        <button type="button" onclick="setDrawSize(7)" id="dSz7" class="px-2 py-1 rounded-lg bg-gray-100 text-gray-600 font-bold">中</button>
+                        <button type="button" onclick="setDrawSize(14)" id="dSz14" class="px-2 py-1 rounded-lg bg-gray-100 text-gray-600 font-bold">粗</button>
+                        <button type="button" onclick="undoDraw()" class="px-2 py-1 rounded-lg bg-gray-100 text-gray-600 font-bold">↩️</button>
+                        <button type="button" onclick="clearDrawCanvas()" class="px-2 py-1 rounded-lg bg-gray-100 text-gray-600 font-bold">🗑️</button>
+                    </div>
+                </div>
+
+                <button type="button" id="submitDrawBtn" onclick="submitDrawing()" class="w-full py-2.5 rounded-2xl bg-gradient-to-r from-rose-400 to-pink-500 text-white text-xs font-black shadow-sm active:scale-95">🚀 发给 TA 猜猜看</button>
+            </div>
+
+            <!-- 灵魂画手历史画廊 -->
+            <div class="bg-white/90 rounded-3xl p-4 shadow-sm border border-rose-100">
+                <h3 class="text-xs font-black text-gray-700 mb-2">🖼️ 已猜出的灵魂画作</h3>
+                <div id="solvedGalleryGrid" class="grid grid-cols-2 gap-2"></div>
+            </div>
+        </section>
+
+        <!-- ==================== Tab 2: 10题双盲默契测验 ==================== -->
+        <section id="playView-quiz" class="w-full hidden space-y-3">
+            <div id="quizContainer" class="bg-white/95 rounded-3xl p-4 shadow-sm border border-rose-100 space-y-3"></div>
+        </section>
+
+        <!-- ==================== Tab 3: 共同涂鸦墙 ==================== -->
+        <section id="playView-wall" class="w-full hidden space-y-3">
+            <div class="bg-white/95 rounded-3xl p-4 shadow-sm border border-rose-100 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-sm font-black text-rose-500">🖼️ 我们的共同涂鸦墙</h2>
+                        <p id="wallMetaLine" class="text-[10px] text-gray-400">一人添几笔，慢慢画成专属纪念壁纸</p>
+                    </div>
+                    <button type="button" onclick="downloadWallPng()" class="px-2.5 py-1 rounded-full bg-rose-50 text-rose-500 border border-rose-200 text-[11px] font-bold">⬇️ 下载壁纸</button>
+                </div>
+
+                <div class="border-2 border-rose-100 rounded-2xl overflow-hidden bg-white">
+                    <canvas id="wallCanvas" width="600" height="400" class="w-full h-auto block cursor-crosshair"></canvas>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div class="flex items-center gap-1.5" id="wallColorBar"></div>
+                    <div class="flex items-center gap-1 text-[11px]">
+                        <button type="button" onclick="setWallStamp('')" id="wallBrushBtn" class="px-2 py-1 rounded-lg bg-rose-500 text-white font-bold">画笔</button>
+                        <button type="button" onclick="setWallStamp('💖')" class="wall-stamp-btn px-1.5 py-1 rounded-lg bg-rose-50">💖</button>
+                        <button type="button" onclick="setWallStamp('⭐')" class="wall-stamp-btn px-1.5 py-1 rounded-lg bg-rose-50">⭐</button>
+                        <button type="button" onclick="setWallStamp('🌸')" class="wall-stamp-btn px-1.5 py-1 rounded-lg bg-rose-50">🌸</button>
+                        <button type="button" onclick="setWallStamp('🐾')" class="wall-stamp-btn px-1.5 py-1 rounded-lg bg-rose-50">🐾</button>
+                        <button type="button" onclick="undoWall()" class="px-2 py-1 rounded-lg bg-gray-100 text-gray-600 font-bold">↩️</button>
+                    </div>
+                </div>
+
+                <button type="button" id="saveWallBtn" onclick="saveWallToCloud()" class="w-full py-2.5 rounded-2xl bg-gradient-to-r from-rose-400 to-pink-500 text-white text-xs font-black shadow-sm active:scale-95">💾 保存涂鸦墙更新</button>
+            </div>
+        </section>
+    </main>
+
+    <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-gray-900/90 text-white px-5 py-2.5 rounded-full shadow-lg text-xs font-bold hidden pointer-events-none z-[120] whitespace-nowrap"></div>
+
+    <script>
+        if (!LoveCommon.requireAuth('index.html')) throw new Error('Auth required');
+        const GITHUB_TOKEN = LoveCommon.getToken();
+        const myIdentity = LoveCommon.getIdentity();
+        const partnerIdentity = LoveCommon.getPartner(myIdentity);
+        const PLAY_FILE = 'data/play.json';
+        const CACHE_KEY = 'loveGacha_playCache_v1';
+
+        const WORD_BANK = [
+            ['奶茶', '2字 · 饮品'], ['火锅', '2字 · 美食'], ['摩天轮', '3字 · 约会'], ['猫猫', '2字 · 动物'],
+            ['看海', '2字 · 旅行'], ['冰淇淋', '3字 · 甜品'], ['草莓', '2字 · 水果'], ['日落', '2字 · 风景'],
+            ['拥抱', '2字 · 动作'], ['电影院', '3字 · 场所'], ['小狗', '2字 · 宠物'], ['烟花', '2字 · 浪漫'],
+            ['向日葵', '3字 · 花卉'], ['汉堡包', '3字 · 美食'], ['雨伞', '2字 · 日用'], ['月亮', '2字 · 天空'],
+            ['西瓜', '2字 · 水果'], ['圣诞树', '3字 · 节日'], ['蛋糕', '2字 · 甜点'], ['热气球', '3字 · 旅行'],
+            ['爱心便当', '4字 · 美食'], ['樱花', '2字 · 花卉'], ['咖啡', '2字 · 饮品'], ['相机', '2字 · 物品']
+        ];
+
+        const QUIZ_BANK = [
+            { q: '周末突然多出一整天空白假期，你更希望怎么度过？', opts: ['在家瘫着看电影点外卖', '出门探店喝咖啡散步', '临时来场周边短途游', '各自独处充电再聚'] },
+            { q: '点奶茶时遇到选择困难，最常点哪类？', opts: ['纯茶奶盖类', '料多奶茶波霸类', '清爽水果茶', '咖啡拿铁系'] },
+            { q: '两人意见不合有点小别扭时，你心里的首选步骤？', opts: ['先抱一抱再沟通', '各自冷静15分钟', '直接撒娇转移注意力', '立刻说清楚讲明白'] },
+            { q: '纪念日如果只选一种惊喜方式，更偏向哪一种？', opts: ['手写一封长信', '一起吃顿仪式感大餐', '准备实用贴心小礼物', '去没去过的城市'] },
+            { q: '夜宵只能选一个，你的 DNA 动了没？', opts: ['烧烤小龙虾', '麻辣烫/关东煮', '甜品小蛋糕', '忍住不吃早点睡'] },
+            { q: '旅行时更倾向于哪种节奏？', opts: ['早起暴走打卡特种兵', '睡到自然醒随缘闲逛', '纯找家好酒店躺平看景', '跟着美食清单吃遍全城'] },
+            { q: '对方累瘫下班回到家，你最想给出的安慰是？', opts: ['递上热饮捏捏肩', '安安静静陪在旁边', '讲沙雕笑话逗TA开心', '帮TA承包今晚家务'] },
+            { q: '看电影选片遇到分歧，通常听谁的？', opts: ['看喜剧/动画轻松片', '选悬疑/科幻大片', '浪漫爱情或文艺片', '猜拳/转盘决定'] },
+            { q: '手机电量掉到多少会让你开始焦虑？', opts: ['低于 50% 就要找充电宝', '20% 红电再说', '5% 极限生存', '随身满电安全感派'] },
+            { q: '如果家里多养一只小动物，第一反应是？', opts: ['再养一只小狗', '想吸软绵绵猫咪', '垂耳兔或小仓鼠', '先专心照顾大宝二宝'] },
+            { q: '下雨天出门发现只带了一把小伞，你会？', opts: ['紧紧贴在一起挤一挤', '大半边都倾向对方', '干脆打车直达目的地', '找家店坐下等雨停'] },
+            { q: '拍照时你更喜欢哪种风格？', opts: ['搞怪表情包抓拍', '温柔氛围感侧脸/背影', '对镜自拍比耶', '只拍风景和食物'] },
+            { q: '冬天最无法拒绝的幸福瞬间是？', opts: ['钻进被窝脚暖暖的', '牵手逛街买烤红薯', '窝在沙发盖一条毯子', '热腾腾的寿喜烧'] },
+            { q: '收到对方花小钱买的小玩意，你会？', opts: ['开心好几天拍照发朋友圈', '嘴上说乱花钱其实偷笑', '立刻想着下次也回送', '珍藏在固定小盒子里'] }
+        ];
+
+        const COLORS = ['#1e293b', '#f43f5e', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#a855f7', '#ffffff'];
+
+        let playData = { drawings: [], quizRounds: [], wall: { imageDataUrl: '', updatedAt: 0, lastBy: '', edits: 0 } };
+        let activeTab = 'draw';
+        let drawColor = '#1e293b', drawSize = 5, drawPainting = false, drawStack = [];
+        let wallColor = '#f43f5e', wallSize = 6, wallStamp = '', wallPainting = false, wallStack = [];
+
+        function escapeHtml(s) { return LoveCommon.escapeHtml(s); }
+        function escapeAttr(s) { return LoveCommon.escapeAttr(s); }
+        function showToast(msg) { LoveCommon.showToast(msg); }
+
+        function mergeDefaults(raw) {
+            const d = (raw && typeof raw === 'object') ? raw : {};
+            return {
+                drawings: Array.isArray(d.drawings) ? d.drawings : [],
+                quizRounds: Array.isArray(d.quizRounds) ? d.quizRounds : [],
+                wall: Object.assign({ imageDataUrl: '', updatedAt: 0, lastBy: '', edits: 0 }, d.wall || {})
+            };
+        }
+
+        function loadLocal() {
+            try {
+                const raw = localStorage.getItem(CACHE_KEY);
+                if (raw) playData = mergeDefaults(JSON.parse(raw));
+            } catch (e) {}
+        }
+        function saveLocal() {
+            try { localStorage.setItem(CACHE_KEY, JSON.stringify(playData)); } catch (e) {}
+        }
+
+        async function refreshPlay(manual = false) {
+            const res = await LoveCommon.fetchJson(PLAY_FILE, { token: GITHUB_TOKEN });
+            if (res.ok && res.data) {
+                playData = mergeDefaults(res.data);
+                saveLocal();
+            } else if (res.authError) {
+                return LoveCommon.requireAuth('index.html');
+            }
+            renderAll();
+            if (manual) showToast('游乐场已同步 🔄');
+        }
+
+        function switchPlayTab(tab) {
+            activeTab = tab;
+            ['draw', 'quiz', 'wall'].forEach(t => {
+                const btn = document.getElementById(`playTab-${t}`);
+                const view = document.getElementById(`playView-${t}`);
+                if (btn) {
+                    btn.className = t === tab
+                        ? 'py-2 rounded-full text-xs font-black bg-gradient-to-r from-rose-400 to-pink-500 text-white shadow-xs'
+                        : 'py-2 rounded-full text-xs font-bold text-rose-400 hover:bg-rose-50';
+                }
+                if (view) view.classList.toggle('hidden', t !== tab);
+            });
+            if (tab === 'wall') loadWallImageToCanvas();
+        }
+
+        function renderAll() {
+            renderDrawSection();
+            renderQuizSection();
+            renderWallMeta();
+            if (activeTab === 'wall') loadWallImageToCanvas();
+        }
+
+        // ---------- 1. 你画我猜 ----------
+        function initCanvasPad(canvasId, getOpts, stack, onTapStamp) {
+            const cv = document.getElementById(canvasId);
+            if (!cv) return;
+            const ctx = cv.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, cv.width, cv.height);
+
+            const getXY = (e) => {
+                const rect = cv.getBoundingClientRect();
+                const pt = e.touches && e.touches[0] ? e.touches[0] : e;
+                return {
+                    x: (pt.clientX - rect.left) * (cv.width / rect.width),
+                    y: (pt.clientY - rect.top) * (cv.height / rect.height)
+                };
+            };
+
+            let drawing = false;
+            const start = (e) => {
+                e.preventDefault();
+                const opts = getOpts();
+                const { x, y } = getXY(e);
+                if (stack.length >= 20) stack.shift();
+                stack.push(ctx.getImageData(0, 0, cv.width, cv.height));
+                if (opts.stamp && onTapStamp) {
+                    onTapStamp(ctx, opts.stamp, x, y);
+                    return;
+                }
+                drawing = true;
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.strokeStyle = opts.color;
+                ctx.lineWidth = opts.size;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+            };
+            const move = (e) => {
+                if (!drawing) return;
+                e.preventDefault();
+                const { x, y } = getXY(e);
+                ctx.lineTo(x, y);
+                ctx.stroke();
+            };
+            const end = () => { drawing = false; };
+
+            cv.addEventListener('mousedown', start);
+            cv.addEventListener('mousemove', move);
+            cv.addEventListener('mouseup', end);
+            cv.addEventListener('mouseleave', end);
+            cv.addEventListener('touchstart', start, { passive: false });
+            cv.addEventListener('touchmove', move, { passive: false });
+            cv.addEventListener('touchend', end);
+            cv.addEventListener('touchcancel', end);
+        }
+
+        function renderColorSwatches(containerId, currentColor, onSelectFnName) {
+            const box = document.getElementById(containerId);
+            if (!box) return;
+            box.innerHTML = COLORS.map(c => `
+                <button type="button" onclick="${onSelectFnName}('${c}')" class="w-5 h-5 rounded-full border-2 ${c === currentColor ? 'border-rose-500 scale-110' : 'border-gray-200'}" style="background:${c}"></button>
+            `).join('');
+        }
+
+        function setDrawColor(c) { drawColor = c; renderColorSwatches('drawColorBar', drawColor, 'setDrawColor'); }
+        function setDrawSize(s) {
+            drawSize = s;
+            [3, 7, 14].forEach(sz => {
+                const b = document.getElementById(`dSz${sz}`);
+                if (b) b.className = sz === s ? 'px-2 py-1 rounded-lg bg-rose-500 text-white font-bold' : 'px-2 py-1 rounded-lg bg-gray-100 text-gray-600 font-bold';
+            });
+        }
+        function undoDraw() {
+            const cv = document.getElementById('drawCanvas');
+            if (!cv || !drawStack.length) return;
+            cv.getContext('2d').putImageData(drawStack.pop(), 0, 0);
+        }
+        function clearDrawCanvas() {
+            const cv = document.getElementById('drawCanvas');
+            if (!cv) return;
+            const ctx = cv.getContext('2d');
+            drawStack.push(ctx.getImageData(0, 0, cv.width, cv.height));
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, cv.width, cv.height);
+        }
+        function pickRandomDrawWord() {
+            const [w, h] = WORD_BANK[Math.floor(Math.random() * WORD_BANK.length)];
+            document.getElementById('drawWordInput').value = w;
+            document.getElementById('drawHintInput').value = h;
+        }
+
+        async function submitDrawing() {
+            const word = document.getElementById('drawWordInput').value.trim();
+            const hint = document.getElementById('drawHintInput').value.trim() || `${word.length}个字`;
+            if (!word) return showToast('先写个题目词或点「🎲 随机词」吧~');
+            const cv = document.getElementById('drawCanvas');
+            const dataUrl = cv.toDataURL('image/jpeg', 0.72);
+            const btn = document.getElementById('submitDrawBtn');
+            btn.disabled = true;
+            try {
+                const res = await LoveCommon.mutateJson(PLAY_FILE, (draft) => {
+                    const m = mergeDefaults(draft);
+                    m.drawings.unshift({
+                        id: Date.now(), author: myIdentity, word, hint,
+                        imageDataUrl: dataUrl, solvedBy: null, solvedAt: null,
+                        wrongGuesses: [], createdAt: Date.now()
+                    });
+                    if (m.drawings.length > 24) m.drawings = m.drawings.slice(0, 24);
+                    return m;
+                }, { token: GITHUB_TOKEN, defaultValue: playData, loadingText: '正在提交画作给 TA...', message: `New drawing by ${myIdentity}` });
+                if (res.ok && res.data) {
+                    playData = mergeDefaults(res.data);
+                    saveLocal();
+                    document.getElementById('drawWordInput').value = '';
+                    document.getElementById('drawHintInput').value = '';
+                    clearDrawCanvas();
+                    renderDrawSection();
+                    showToast(`已发给 ${partnerIdentity} 猜！猜中各得 +2 分 🎨`);
+                }
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        function renderDrawSection() {
+            const list = Array.isArray(playData.drawings) ? playData.drawings : [];
+            const partnerTodo = list.filter(d => d && d.author === partnerIdentity && !d.solvedBy);
+            const myTodo = list.filter(d => d && d.author === myIdentity && !d.solvedBy);
+            const solved = list.filter(d => d && d.solvedBy).slice(0, 8);
+
+            document.getElementById('partnerPendingDrawBox').innerHTML = partnerTodo.map(d => `
+                <div class="bg-white rounded-3xl p-4 shadow-sm border-2 border-amber-200 space-y-2.5">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="font-black text-amber-600">🧩 ${escapeHtml(d.author)} 画了一道题等你猜！</span>
+                        <span class="text-[10px] font-bold bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full">提示：${escapeHtml(d.hint || '加油猜')}</span>
+                    </div>
+                    <img src="${escapeAttr(d.imageDataUrl)}" class="w-full rounded-2xl border border-rose-100 bg-white">
+                    ${Array.isArray(d.wrongGuesses) && d.wrongGuesses.length ? `<div class="text-[10px] text-gray-400">已试错：${d.wrongGuesses.map(g => escapeHtml(g)).join('、')}</div>` : ''}
+                    <div class="flex gap-2">
+                        <input type="text" id="guessInput_${Number(d.id)}" placeholder="输入你猜的答案..." class="flex-1 bg-rose-50/50 border border-rose-200 rounded-xl px-3 py-2 text-xs font-bold outline-none select-text">
+                        <button type="button" onclick="submitGuess(${Number(d.id)})" class="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-rose-500 text-white text-xs font-black shrink-0">猜答案</button>
+                    </div>
+                </div>
+            `).join('');
+
+            document.getElementById('myPendingDrawBox').innerHTML = myTodo.map(d => `
+                <div class="bg-white/85 rounded-2xl p-3 border border-rose-100 flex items-center justify-between gap-2 text-xs">
+                    <span class="font-bold text-gray-600 truncate">⏳ 等 ${escapeHtml(partnerIdentity)} 猜：提示「${escapeHtml(d.hint)}」</span>
+                    <span class="text-[10px] text-rose-400 font-bold shrink-0">答案：${escapeHtml(d.word)}</span>
+                </div>
+            `).join('');
+
+            const gal = document.getElementById('solvedGalleryGrid');
+            if (gal) {
+                gal.innerHTML = solved.length ? solved.map(d => `
+                    <div class="bg-rose-50/50 rounded-2xl p-2 border border-rose-100 text-center">
+                        <img src="${escapeAttr(d.imageDataUrl)}" class="w-full h-24 object-contain rounded-xl bg-white border border-rose-50 mb-1.5">
+                        <div class="text-xs font-black text-rose-500 truncate">${escapeHtml(d.word)}</div>
+                        <div class="text-[10px] text-gray-400">${escapeHtml(d.author)}画 · ${escapeHtml(d.solvedBy)}猜中</div>
+                    </div>
+                `).join('') : `<div class="col-span-2 text-center py-4 text-xs text-gray-400">还没有猜出的作品，快画第一幅吧！</div>`;
+            }
+        }
+
+        async function submitGuess(id) {
+            const inp = document.getElementById(`guessInput_${id}`);
+            const ans = (inp && inp.value || '').trim();
+            if (!ans) return showToast('先写一个答案再提交哦~');
+            let matched = false;
+            const res = await LoveCommon.mutateJson(PLAY_FILE, (draft) => {
+                const m = mergeDefaults(draft);
+                const d = m.drawings.find(x => x.id === id);
+                if (!d || d.solvedBy) return false;
+                if (ans.toLowerCase() === String(d.word || '').trim().toLowerCase()) {
+                    matched = true;
+                    d.solvedBy = myIdentity;
+                    d.solvedAt = Date.now();
+                } else {
+                    if (!Array.isArray(d.wrongGuesses)) d.wrongGuesses = [];
+                    d.wrongGuesses.push(ans);
+                }
+                return m;
+            }, { token: GITHUB_TOKEN, defaultValue: playData, message: `Guess drawing ${id}` });
+
+            if (res.ok && res.data) {
+                playData = mergeDefaults(res.data);
+                saveLocal();
+                renderDrawSection();
+                if (matched) {
+                    await LoveCommon.awardBothPoints(2, `你画我猜答对奖励`, { dedupeKey: `play_draw_${id}`, token: GITHUB_TOKEN });
+                    showToast('🎉 猜中啦！双方各奖励 +2 积分！');
+                } else {
+                    showToast('差一点点，再看仔细想想看~ 🤔');
+                }
+            }
+        }
+
+        // ---------- 2. 10题双盲默契测验 ----------
+        function pickQuizIndexes() {
+            const arr = QUIZ_BANK.map((_, i) => i);
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr.slice(0, 10);
+        }
+
+        function renderQuizSection() {
+            const box = document.getElementById('quizContainer');
+            if (!box) return;
+            const round = playData.quizRounds && playData.quizRounds[0];
+            if (!round) {
+                box.innerHTML = `
+                    <div class="text-center py-6 space-y-3">
+                        <div class="text-4xl">💘</div>
+                        <h3 class="text-sm font-black text-rose-500">10 题双盲默契大考验</h3>
+                        <p class="text-xs text-gray-500">两边各自独立作答，只有双方都交卷后才会同步揭晓答案与默契度，各奖 +3 积分！</p>
+                        <button type="button" onclick="startNewQuizRound()" class="px-6 py-2.5 rounded-full bg-gradient-to-r from-rose-400 to-pink-500 text-white text-xs font-black shadow-sm">开始新一轮默契测验 ✨</button>
+                    </div>`;
+                return;
+            }
+
+            const qIds = round.qIds || [];
+            const myAns = round.answers && round.answers[myIdentity];
+            const ptAns = round.answers && round.answers[partnerIdentity];
+
+            if (Array.isArray(myAns) && Array.isArray(ptAns)) {
+                let matches = 0;
+                const rowsHtml = qIds.map((qIdx, idx) => {
+                    const qObj = QUIZ_BANK[qIdx] || { q: '题目', opts: [] };
+                    const a1 = myAns[idx], a2 = ptAns[idx];
+                    const hit = a1 === a2;
+                    if (hit) matches++;
+                    return `
+                    <div class="p-3 rounded-2xl border ${hit ? 'bg-emerald-50/60 border-emerald-200' : 'bg-rose-50/50 border-rose-100'} text-xs space-y-1">
+                        <div class="font-bold text-gray-800">${idx + 1}. ${escapeHtml(qObj.q)}</div>
+                        <div class="flex justify-between text-[11px] gap-2">
+                            <span class="text-rose-500 font-bold">${escapeHtml(myIdentity)}：${escapeHtml(qObj.opts[a1] || '-')}</span>
+                            <span class="text-sky-600 font-bold">${escapeHtml(partnerIdentity)}：${escapeHtml(qObj.opts[a2] || '-')}</span>
+                        </div>
+                    </div>`;
+                }).join('');
+                const pct = Math.round((matches / Math.max(1, qIds.length)) * 100);
+                box.innerHTML = `
+                    <div class="text-center bg-gradient-to-r from-rose-400 to-pink-500 text-white rounded-2xl p-4">
+                        <div class="text-xs font-bold text-rose-100">本轮双盲默契度揭晓</div>
+                        <div class="text-4xl font-black mt-1">${pct}%</div>
+                        <div class="text-[11px] mt-1">10 题中有 ${matches} 题想法完全一致 ✨</div>
+                    </div>
+                    <div class="space-y-2 max-h-80 overflow-y-auto no-scrollbar">${rowsHtml}</div>
+                    <button type="button" onclick="startNewQuizRound()" class="w-full py-2.5 rounded-2xl bg-rose-50 text-rose-500 border border-rose-200 text-xs font-black">🔄 再来一轮新的 10 题</button>
+                `;
+                return;
+            }
+
+            if (Array.isArray(myAns)) {
+                box.innerHTML = `
+                    <div class="text-center py-6 space-y-3">
+                        <div class="text-4xl">🔒</div>
+                        <h3 class="text-sm font-black text-rose-500">你已完成本轮 10 道题！</h3>
+                        <p class="text-xs text-gray-500">正在等待 ${escapeHtml(partnerIdentity)} 作答，TA 提交后将立刻同步揭晓默契度与积分奖励~</p>
+                        <button type="button" onclick="refreshPlay(true)" class="px-5 py-2 rounded-full bg-rose-50 text-rose-500 border border-rose-200 text-xs font-bold">🔄 检查 TA 答完没</button>
+                    </div>`;
+                return;
+            }
+
+            box.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-black text-rose-500">💘 本轮 10 题双盲测验</h3>
+                    ${Array.isArray(ptAns) ? `<span class="text-[10px] font-bold bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-full">🔒 ${escapeHtml(partnerIdentity)} 已答完等你</span>` : ''}
+                </div>
+                <div class="space-y-3">
+                    ${qIds.map((qIdx, idx) => {
+                        const qObj = QUIZ_BANK[qIdx] || { q: '', opts: [] };
+                        return `
+                        <div class="bg-rose-50/40 rounded-2xl p-3 border border-rose-100 space-y-2">
+                            <div class="text-xs font-black text-gray-800">${idx + 1}. ${escapeHtml(qObj.q)}</div>
+                            <div class="grid grid-cols-1 gap-1.5">
+                                ${qObj.opts.map((opt, oIdx) => `
+                                    <label class="flex items-center gap-2 bg-white rounded-xl px-3 py-2 border border-rose-100 text-xs font-medium text-gray-700 cursor-pointer">
+                                        <input type="radio" name="qz_${idx}" value="${oIdx}" class="accent-rose-500">
+                                        <span>${escapeHtml(opt)}</span>
+                                    </label>
+                                `).join('')}
+                            </div>
+                        </div>`;
+                    }).join('')}
+                </div>
+                <button type="button" onclick="submitMyQuiz()" class="w-full py-3 rounded-2xl bg-gradient-to-r from-rose-400 to-pink-500 text-white text-xs font-black shadow-sm">💌 提交我的 10 题答案</button>
+            `;
+        }
+
+        async function startNewQuizRound() {
+            const round = { id: Date.now(), qIds: pickQuizIndexes(), answers: {}, createdAt: Date.now() };
+            const res = await LoveCommon.mutateJson(PLAY_FILE, (draft) => {
+                const m = mergeDefaults(draft);
+                m.quizRounds.unshift(round);
+                if (m.quizRounds.length > 5) m.quizRounds = m.quizRounds.slice(0, 5);
+                return m;
+            }, { token: GITHUB_TOKEN, defaultValue: playData, loadingText: '正在开启新一轮默契测验...', message: 'Start new quiz round' });
+            if (res.ok && res.data) {
+                playData = mergeDefaults(res.data);
+                saveLocal();
+                renderQuizSection();
+            }
+        }
+
+        async function submitMyQuiz() {
+            const round = playData.quizRounds && playData.quizRounds[0];
+            if (!round) return;
+            const myAns = [];
+            for (let i = 0; i < (round.qIds || []).length; i++) {
+                const checked = document.querySelector(`input[name="qz_${i}"]:checked`);
+                if (!checked) return showToast(`第 ${i + 1} 题还没选哦~`);
+                myAns.push(Number(checked.value));
+            }
+            let bothDone = false;
+            const res = await LoveCommon.mutateJson(PLAY_FILE, (draft) => {
+                const m = mergeDefaults(draft);
+                const r = m.quizRounds.find(x => x.id === round.id);
+                if (!r) return false;
+                if (!r.answers) r.answers = {};
+                r.answers[myIdentity] = myAns;
+                bothDone = Boolean(r.answers['哼哼'] && r.answers['亲亲']);
+                return m;
+            }, { token: GITHUB_TOKEN, defaultValue: playData, loadingText: '正在封存你的答案...', message: `Submit quiz ${round.id}` });
+
+            if (res.ok && res.data) {
+                playData = mergeDefaults(res.data);
+                saveLocal();
+                renderQuizSection();
+                if (bothDone) {
+                    await LoveCommon.awardBothPoints(3, '双盲默契测验揭晓奖励', { dedupeKey: `play_quiz_${round.id}`, token: GITHUB_TOKEN });
+                    showToast('🎉 默契度已揭晓！双方各奖励 +3 积分！');
+                } else {
+                    showToast('已提交！等 TA 答完立刻同时揭晓 🔒');
+                }
+            }
+        }
+
+        // ---------- 3. 共同涂鸦墙 ----------
+        function setWallColor(c) {
+            wallColor = c;
+            wallStamp = '';
+            renderColorSwatches('wallColorBar', wallColor, 'setWallColor');
+            updateWallToolBtns();
+        }
+        function setWallStamp(s) {
+            wallStamp = s;
+            updateWallToolBtns();
+        }
+        function updateWallToolBtns() {
+            const b = document.getElementById('wallBrushBtn');
+            if (b) b.className = !wallStamp ? 'px-2 py-1 rounded-lg bg-rose-500 text-white font-bold' : 'px-2 py-1 rounded-lg bg-gray-100 text-gray-600 font-bold';
+            document.querySelectorAll('.wall-stamp-btn').forEach(btn => {
+                btn.className = btn.innerText === wallStamp
+                    ? 'wall-stamp-btn px-1.5 py-1 rounded-lg bg-rose-500 text-white'
+                    : 'wall-stamp-btn px-1.5 py-1 rounded-lg bg-rose-50';
+            });
+        }
+        function undoWall() {
+            const cv = document.getElementById('wallCanvas');
+            if (!cv || !wallStack.length) return;
+            cv.getContext('2d').putImageData(wallStack.pop(), 0, 0);
+        }
+        function loadWallImageToCanvas() {
+            const cv = document.getElementById('wallCanvas');
+            if (!cv || !playData.wall?.imageDataUrl) return;
+            const img = new Image();
+            img.onload = () => {
+                const ctx = cv.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, cv.width, cv.height);
+                ctx.drawImage(img, 0, 0, cv.width, cv.height);
+            };
+            img.src = playData.wall.imageDataUrl;
+        }
+        function renderWallMeta() {
+            const el = document.getElementById('wallMetaLine');
+            if (!el) return;
+            const w = playData.wall || {};
+            el.innerText = w.edits ? `已共同涂鸦 ${w.edits} 次 · 最近 ${w.lastBy || ''} (${LoveCommon.formatRelativeTime(w.updatedAt)})` : '一人添几笔，慢慢画成专属纪念壁纸';
+        }
+        async function saveWallToCloud() {
+            const cv = document.getElementById('wallCanvas');
+            const dataUrl = cv.toDataURL('image/jpeg', 0.78);
+            const btn = document.getElementById('saveWallBtn');
+            btn.disabled = true;
+            try {
+                const res = await LoveCommon.mutateJson(PLAY_FILE, (draft) => {
+                    const m = mergeDefaults(draft);
+                    m.wall = {
+                        imageDataUrl: dataUrl,
+                        updatedAt: Date.now(),
+                        lastBy: myIdentity,
+                        edits: Number(m.wall?.edits || 0) + 1
+                    };
+                    return m;
+                }, { token: GITHUB_TOKEN, defaultValue: playData, loadingText: '正在保存共同涂鸦墙...', message: `Update graffiti wall by ${myIdentity}` });
+                if (res.ok && res.data) {
+                    playData = mergeDefaults(res.data);
+                    saveLocal();
+                    renderWallMeta();
+                    showToast('涂鸦墙已保存 ✨');
+                }
+            } finally {
+                btn.disabled = false;
+            }
+        }
+        function downloadWallPng() {
+            const cv = document.getElementById('wallCanvas');
+            if (!cv) return;
+            const a = document.createElement('a');
+            a.download = `共同涂鸦墙_${LoveCommon.getLocalDateStr()}.png`;
+            a.href = cv.toDataURL('image/png');
+            a.click();
+            showToast('壁纸已开始下载 🖼️');
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('drawTargetPartner').innerText = partnerIdentity;
+            renderColorSwatches('drawColorBar', drawColor, 'setDrawColor');
+            renderColorSwatches('wallColorBar', wallColor, 'setWallColor');
+            initCanvasPad('drawCanvas', () => ({ color: drawColor, size: drawSize, stamp: '' }), drawStack);
+            initCanvasPad('wallCanvas', () => ({ color: wallColor, size: wallSize, stamp: wallStamp }), wallStack, (ctx, stamp, x, y) => {
+                ctx.font = '28px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(stamp, x, y);
+            });
+            const params = new URLSearchParams(window.location.search);
+            const t = params.get('tab');
+            if (['draw', 'quiz', 'wall'].includes(t)) activeTab = t;
+            loadLocal();
+            switchPlayTab(activeTab);
+            renderAll();
+            refreshPlay(false);
+        });
+    </script>
+</body>
+</html>

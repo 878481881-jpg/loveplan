@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>共同清单 🍜🎬</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="秘密基地">
+    <meta id="themeColorMeta" name="theme-color" content="#fdf2f8">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="manifest" href="manifest.json">
+    <script src="common.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="common.css">
+    <style>
+        html {
+            height: 100dvh;
+            width: 100%;
+            overflow: hidden;
+            background-color: #fdf2f8;
+            -webkit-text-size-adjust: 100%;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            background-color: #fdf2f8;
+            background-image: radial-gradient(#fbcfe8 1px, transparent 1px);
+            background-size: 20px 20px;
+            height: 100dvh !important;
+            max-height: 100dvh !important;
+            min-height: 100dvh !important;
+            overflow: hidden !important;
+            overscroll-behavior: none;
+            padding-top: max(0.5rem, env(safe-area-inset-top)) !important;
+            padding-bottom: max(0.5rem, env(safe-area-inset-bottom)) !important;
+            padding-left: max(0.65rem, env(safe-area-inset-left));
+            padding-right: max(0.65rem, env(safe-area-inset-right));
+            box-sizing: border-box;
+        }
+        body > header { flex-shrink: 0 !important; margin-bottom: 0.45rem !important; }
+        body > main {
+            flex: 1 1 0% !important;
+            min-height: 0 !important;
+            max-height: 100% !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+            padding-bottom: 1.5rem;
+        }
+        body > main::-webkit-scrollbar { display: none; }
+        body > main > * { flex-shrink: 0; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in { animation: fadeIn 0.28s ease-out forwards; }
+    </style>
+</head>
+<body class="flex flex-col items-center px-3">
+
+    <header class="text-center max-w-md w-full flex justify-between items-center px-1">
+        <a href="index.html" class="w-9 h-9 bg-white text-rose-500 rounded-full shadow-sm border border-rose-100 flex items-center justify-center active:scale-95 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg>
+        </a>
+        <div class="text-center">
+            <h1 class="text-lg sm:text-xl font-black text-rose-500 flex items-center justify-center gap-1.5">
+                <span>🍜</span> 共同清单
+            </h1>
+            <p class="text-[10px] text-rose-400 font-bold" id="wishlistStatsLine">收集一起吃喝玩乐的小心愿</p>
+        </div>
+        <button type="button" onclick="refreshWishlist(true)" title="刷新" class="w-9 h-9 bg-white text-rose-400 rounded-full shadow-sm border border-rose-100 flex items-center justify-center active:scale-95 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+        </button>
+    </header>
+
+    <main class="w-full max-w-md flex flex-col items-center gap-3">
+
+        <!-- 3大分类切换 -->
+        <div class="grid grid-cols-3 gap-1 w-full p-1 bg-white/90 backdrop-blur-md rounded-full shadow-sm border border-rose-100">
+            <button type="button" onclick="switchCategory('food')" id="catBtn-food" class="py-2 rounded-full text-xs font-black transition-all bg-gradient-to-r from-rose-400 to-pink-500 text-white shadow-sm">🍜 探店美食</button>
+            <button type="button" onclick="switchCategory('movie')" id="catBtn-movie" class="py-2 rounded-full text-xs font-bold transition-all text-rose-400 hover:bg-rose-50">🎬 想看片单</button>
+            <button type="button" onclick="switchCategory('date')" id="catBtn-date" class="py-2 rounded-full text-xs font-bold transition-all text-rose-400 hover:bg-rose-50">🎡 周末约会</button>
+        </div>
+
+        <!-- 快捷动作栏：随机摇一个 + 添加心愿 -->
+        <div class="grid grid-cols-2 gap-2 w-full">
+            <button type="button" onclick="openSpinModal()" class="py-2.5 px-3 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-400 text-white font-black text-xs shadow-sm active:scale-95 transition flex items-center justify-center gap-1.5">
+                <span>🎲</span><span>随机摇一个</span>
+            </button>
+            <button type="button" onclick="openAddModal()" class="py-2.5 px-3 rounded-2xl bg-gradient-to-r from-rose-400 to-pink-500 text-white font-black text-xs shadow-sm active:scale-95 transition flex items-center justify-center gap-1.5">
+                <span>➕</span><span>添加心愿</span>
+            </button>
+        </div>
+
+        <!-- 状态筛选 & 搜索 -->
+        <div class="w-full flex items-center gap-2">
+            <div class="flex bg-white/90 p-0.5 rounded-full border border-rose-100 shrink-0">
+                <button type="button" onclick="setStatusFilter('all')" id="stBtn-all" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-500 text-white">全部</button>
+                <button type="button" onclick="setStatusFilter('todo')" id="stBtn-todo" class="px-2.5 py-1 rounded-full text-[11px] font-bold text-gray-500">想去</button>
+                <button type="button" onclick="setStatusFilter('done')" id="stBtn-done" class="px-2.5 py-1 rounded-full text-[11px] font-bold text-gray-500">已打卡</button>
+            </div>
+            <input type="search" id="searchInput" oninput="renderList()" placeholder="🔍 搜名字 / 地点 / 备注..." class="flex-1 min-w-0 bg-white/90 border border-rose-100 rounded-full px-3 py-1.5 text-xs font-medium text-gray-700 outline-none focus:border-rose-300">
+        </div>
+
+        <!-- 列表容器 -->
+        <div id="wishlistContainer" class="w-full space-y-2.5"></div>
+    </main>
+
+    <!-- 添加/编辑心愿弹窗 -->
+    <div id="addModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" onclick="if(event.target===this) closeAddModal()">
+        <div class="bg-white rounded-[1.75rem] w-full max-w-sm p-5 shadow-2xl border-2 border-rose-100">
+            <div class="flex items-center justify-between mb-3">
+                <h3 id="addModalTitle" class="text-base font-black text-rose-500">➕ 添加共同心愿</h3>
+                <button type="button" onclick="closeAddModal()" class="w-7 h-7 rounded-full bg-rose-50 text-gray-400 font-bold text-xs flex items-center justify-center">✕</button>
+            </div>
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="font-bold text-gray-500 block mb-1">分类</label>
+                    <select id="formCategory" class="w-full bg-rose-50/50 border border-rose-100 rounded-xl px-3 py-2 font-bold text-slate-700 outline-none">
+                        <option value="food">🍜 探店美食</option>
+                        <option value="movie">🎬 想看片单</option>
+                        <option value="date">🎡 周末约会</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="font-bold text-gray-500 block mb-1">名称 <span class="text-rose-500">*</span></label>
+                    <input type="text" id="formTitle" maxlength="40" placeholder="例如：某家寿喜烧 / 电影名 / 逛美术馆" class="w-full bg-rose-50/50 border border-rose-100 rounded-xl px-3 py-2 font-bold text-slate-700 outline-none select-text">
+                </div>
+                <div>
+                    <label class="font-bold text-gray-500 block mb-1">地点 / 平台 / 推荐人（可选）</label>
+                    <input type="text" id="formLocation" maxlength="40" placeholder="例如：三里屯 / 豆瓣8.9 / 小红书种草" class="w-full bg-rose-50/50 border border-rose-100 rounded-xl px-3 py-2 font-bold text-slate-700 outline-none select-text">
+                </div>
+                <div>
+                    <label class="font-bold text-gray-500 block mb-1">种草理由 / 想吃什么（可选）</label>
+                    <textarea id="formNote" rows="2" maxlength="100" placeholder="记一笔必点菜或想去的理由..." class="w-full bg-rose-50/50 border border-rose-100 rounded-xl px-3 py-2 font-medium text-slate-700 outline-none resize-none select-text"></textarea>
+                </div>
+            </div>
+            <div class="flex gap-2 mt-4">
+                <button type="button" onclick="closeAddModal()" class="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-600 text-xs font-bold">取消</button>
+                <button type="button" id="saveItemBtn" onclick="saveWishItem()" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-rose-400 to-pink-500 text-white text-xs font-black shadow-sm">存入清单 ✨</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 打卡与评分短评弹窗 -->
+    <div id="rateModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" onclick="if(event.target===this) closeRateModal()">
+        <div class="bg-white rounded-[1.75rem] w-full max-w-sm p-5 shadow-2xl border-2 border-rose-100">
+            <div class="flex items-center justify-between mb-2">
+                <h3 class="text-base font-black text-rose-500">⭐ 打卡 & 评价体验</h3>
+                <button type="button" onclick="closeRateModal()" class="w-7 h-7 rounded-full bg-rose-50 text-gray-400 font-bold text-xs flex items-center justify-center">✕</button>
+            </div>
+            <p id="rateItemTitle" class="text-xs font-bold text-gray-700 bg-rose-50/70 rounded-xl px-3 py-2 mb-3 truncate"></p>
+            <div class="mb-3">
+                <div class="text-xs font-bold text-gray-500 mb-1.5">我的打分（1~5 星）：</div>
+                <div class="flex gap-2 text-2xl justify-center py-1" id="rateStarsRow">
+                    <button type="button" onclick="setRateStars(1)" id="rStar1" class="text-amber-400">★</button>
+                    <button type="button" onclick="setRateStars(2)" id="rStar2" class="text-amber-400">★</button>
+                    <button type="button" onclick="setRateStars(3)" id="rStar3" class="text-amber-400">★</button>
+                    <button type="button" onclick="setRateStars(4)" id="rStar4" class="text-amber-400">★</button>
+                    <button type="button" onclick="setRateStars(5)" id="rStar5" class="text-amber-400">★</button>
+                </div>
+            </div>
+            <textarea id="rateReviewInput" rows="2" maxlength="100" placeholder="写一句真实感受（如：牛舌超嫩下次还来！）..." class="w-full bg-rose-50/50 border border-rose-100 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 outline-none resize-none mb-3 select-text"></textarea>
+            <div class="flex gap-2">
+                <button type="button" onclick="closeRateModal()" class="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-600 text-xs font-bold">取消</button>
+                <button type="button" id="submitRateBtn" onclick="submitRatingCheckin()" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-500 text-white text-xs font-black shadow-sm">确认打卡 ✅</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 随机摇一个弹窗 -->
+    <div id="spinModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" onclick="if(event.target===this) closeSpinModal()">
+        <div class="bg-white rounded-[2rem] w-full max-w-sm p-5 shadow-2xl border-2 border-amber-100 text-center">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-base font-black text-amber-600">🎲 今天听命运的安排</h3>
+                <button type="button" onclick="closeSpinModal()" class="w-7 h-7 rounded-full bg-amber-50 text-gray-400 font-bold text-xs flex items-center justify-center">✕</button>
+            </div>
+            <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-gray-500 mb-3 cursor-pointer">
+                <input type="checkbox" id="spinAllCatsToggle" class="accent-amber-500">
+                <span>从全部 3 个分类待打卡清单里一起抽</span>
+            </label>
+            <div class="bg-gradient-to-br from-amber-50 via-rose-50 to-pink-50 border border-amber-200 rounded-2xl p-5 mb-4 min-h-[120px] flex flex-col items-center justify-center">
+                <div id="spinCatBadge" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-white text-amber-600 border border-amber-200 mb-2">🍜 探店美食</div>
+                <div id="spinResultTitle" class="text-lg font-black text-gray-800 break-words">准备就绪~</div>
+                <div id="spinResultMeta" class="text-[11px] text-gray-500 mt-1"></div>
+            </div>
+            <div class="flex gap-2">
+                <button type="button" onclick="runSpinAnimation()" id="spinAgainBtn" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 text-white text-xs font-black shadow-sm">🎲 再摇一次</button>
+                <button type="button" onclick="copySpinWinner()" class="px-4 py-2.5 rounded-xl bg-rose-50 text-rose-500 border border-rose-200 text-xs font-bold">📋 发给TA</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-gray-900/90 text-white px-5 py-2.5 rounded-full shadow-lg text-xs font-bold hidden pointer-events-none z-[120] whitespace-nowrap"></div>
+
+    <script>
+        if (!LoveCommon.requireAuth('index.html')) throw new Error('Auth required');
+        const GITHUB_TOKEN = LoveCommon.getToken();
+        const myIdentity = LoveCommon.getIdentity();
+        const partnerIdentity = LoveCommon.getPartner(myIdentity);
+        const WISHLIST_FILE = 'data/wishlist.json';
+        const CACHE_KEY = 'loveGacha_wishlistCache_v1';
+
+        const CAT_META = {
+            food: { icon: '🍜', label: '探店美食', empty: '还没有想吃的店，快添加一家吧~' },
+            movie: { icon: '🎬', label: '想看片单', empty: '片单还是空的，快记下想一起看的电影吧~' },
+            date: { icon: '🎡', label: '周末约会', empty: '还没有周末约会点子，添一个去玩吧~' }
+        };
+
+        let wishlistData = { items: [] };
+        let currentCat = 'food';
+        let currentStatus = 'all';
+        let editingItemId = null;
+        let ratingItemId = null;
+        let currentRateStars = 5;
+        let lastSpinWinner = null;
+        let spinTimer = null;
+
+        function escapeHtml(s) { return LoveCommon.escapeHtml(s); }
+        function escapeAttr(s) { return LoveCommon.escapeAttr(s); }
+
+        function showToast(msg) { LoveCommon.showToast(msg); }
+
+        function loadLocal() {
+            try {
+                const raw = localStorage.getItem(CACHE_KEY);
+                if (raw) {
+                    const p = JSON.parse(raw);
+                    if (p && Array.isArray(p.items)) wishlistData = p;
+                }
+            } catch (e) {}
+        }
+
+        function saveLocal() {
+            try { localStorage.setItem(CACHE_KEY, JSON.stringify(wishlistData)); } catch (e) {}
+        }
+
+        async function refreshWishlist(manual = false) {
+            const res = await LoveCommon.fetchJson(WISHLIST_FILE, { token: GITHUB_TOKEN });
+            if (res.ok && res.data && Array.isArray(res.data.items)) {
+                wishlistData = res.data;
+                saveLocal();
+            } else if (res.notFound) {
+                wishlistData = { items: [] };
+            } else if (res.authError) {
+                return LoveCommon.requireAuth('index.html');
+            }
+            renderList();
+            if (manual) showToast('已同步最新清单 🔄');
+        }
+
+        function switchCategory(cat) {
+            currentCat = cat;
+            ['food', 'movie', 'date'].forEach(c => {
+                const btn = document.getElementById(`catBtn-${c}`);
+                if (!btn) return;
+                btn.className = c === cat
+                    ? 'py-2 rounded-full text-xs font-black transition-all bg-gradient-to-r from-rose-400 to-pink-500 text-white shadow-sm'
+                    : 'py-2 rounded-full text-xs font-bold transition-all text-rose-400 hover:bg-rose-50';
+            });
+            renderList();
+        }
+
+        function setStatusFilter(st) {
+            currentStatus = st;
+            ['all', 'todo', 'done'].forEach(s => {
+                const btn = document.getElementById(`stBtn-${s}`);
+                if (!btn) return;
+                btn.className = s === st
+                    ? 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-500 text-white'
+                    : 'px-2.5 py-1 rounded-full text-[11px] font-bold text-gray-500';
+            });
+            renderList();
+        }
+
+        function renderStars(n) {
+            const count = Math.max(1, Math.min(5, Number(n || 5)));
+            return '★'.repeat(count) + '☆'.repeat(5 - count);
+        }
+
+        function renderList() {
+            const allItems = Array.isArray(wishlistData.items) ? wishlistData.items : [];
+            const catItems = allItems.filter(it => it && it.category === currentCat);
+            const todoTotal = catItems.filter(it => it.status !== 'done').length;
+            const doneTotal = catItems.filter(it => it.status === 'done').length;
+            const statsEl = document.getElementById('wishlistStatsLine');
+            if (statsEl) {
+                statsEl.innerText = `${CAT_META[currentCat].label}：${todoTotal} 项想去 · ${doneTotal} 项已打卡`;
+            }
+
+            const kw = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+            let list = catItems.filter(it => {
+                if (currentStatus === 'todo' && it.status === 'done') return false;
+                if (currentStatus === 'done' && it.status !== 'done') return false;
+                if (kw) {
+                    const txt = [it.title, it.location, it.note].filter(Boolean).join(' ').toLowerCase();
+                    if (!txt.includes(kw)) return false;
+                }
+                return true;
+            });
+
+            list.sort((a, b) => {
+                const ad = a.status === 'done' ? 1 : 0;
+                const bd = b.status === 'done' ? 1 : 0;
+                if (ad !== bd) return ad - bd;
+                return Number(b.doneAt || b.createdAt || 0) - Number(a.doneAt || a.createdAt || 0);
+            });
+
+            const container = document.getElementById('wishlistContainer');
+            if (!container) return;
+            if (!list.length) {
+                container.innerHTML = `<div class="bg-white/90 rounded-2xl p-8 text-center border border-rose-100 text-xs text-gray-400">${kw ? '没有搜到匹配的心愿哦~' : CAT_META[currentCat].empty}</div>`;
+                return;
+            }
+
+            container.innerHTML = list.map(it => {
+                const isDone = it.status === 'done';
+                const ratings = it.ratings || {};
+                const myRate = ratings[myIdentity];
+                const ptRate = ratings[partnerIdentity];
+                return `
+                <div class="bg-white/95 rounded-2xl p-3.5 shadow-sm border ${isDone ? 'border-emerald-100' : 'border-rose-100'} animate-fade-in">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-sm">${isDone ? '✅' : CAT_META[it.category]?.icon || '✨'}</span>
+                                <h3 class="text-sm font-black text-gray-800 break-words">${escapeHtml(it.title)}</h3>
+                                ${it.location ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-500 border border-rose-100">📍 ${escapeHtml(it.location)}</span>` : ''}
+                            </div>
+                            ${it.note ? `<p class="text-xs text-gray-500 mt-1 break-words">${escapeHtml(it.note)}</p>` : ''}
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" onclick="openEditModal(${Number(it.id)})" class="text-[11px] text-amber-500 bg-amber-50 px-2 py-1 rounded-lg font-bold">✏️</button>
+                            <button type="button" onclick="deleteWishItem(${Number(it.id)})" class="text-[11px] text-gray-400 hover:text-rose-500 bg-gray-50 px-2 py-1 rounded-lg font-bold">🗑️</button>
+                        </div>
+                    </div>
+
+                    ${isDone ? `
+                        <div class="mt-2.5 pt-2.5 border-t border-emerald-50 space-y-1.5">
+                            ${myRate ? `<div class="text-[11px] bg-rose-50/70 rounded-xl px-2.5 py-1.5 flex items-start justify-between gap-2"><span><b class="text-rose-500">${escapeHtml(myIdentity)}：</b>${escapeHtml(myRate.review || '已打卡好评')}</span><span class="text-amber-500 shrink-0">${renderStars(myRate.stars)}</span></div>` : ''}
+                            ${ptRate ? `<div class="text-[11px] bg-sky-50/70 rounded-xl px-2.5 py-1.5 flex items-start justify-between gap-2"><span><b class="text-sky-600">${escapeHtml(partnerIdentity)}：</b>${escapeHtml(ptRate.review || '已打卡好评')}</span><span class="text-amber-500 shrink-0">${renderStars(ptRate.stars)}</span></div>` : ''}
+                            <div class="flex items-center justify-between pt-1">
+                                <span class="text-[10px] text-gray-400">打卡于 ${escapeHtml(LoveCommon.formatRelativeTime(it.doneAt || it.createdAt))}</span>
+                                <button type="button" onclick="openRateModal(${Number(it.id)})" class="text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 active:scale-95">
+                                    ${myRate ? '✏️ 修改我的评价' : '✍️ 补写我的评价 (+1分)'}
+                                </button>
+                            </div>
+                        </div>
+                    ` : `
+                        <div class="mt-2.5 pt-2 border-t border-rose-50 flex items-center justify-between">
+                            <span class="text-[10px] text-gray-400">${escapeHtml(it.addedBy || '共同')}种草 · ${escapeHtml(LoveCommon.formatRelativeTime(it.createdAt))}</span>
+                            <button type="button" onclick="openRateModal(${Number(it.id)})" class="px-3 py-1 rounded-full bg-gradient-to-r from-emerald-400 to-teal-500 text-white text-[11px] font-black shadow-xs active:scale-95">
+                                ✅ 打卡完成 (+2分)
+                            </button>
+                        </div>
+                    `}
+                </div>`;
+            }).join('');
+        }
+
+        function openAddModal() {
+            editingItemId = null;
+            document.getElementById('addModalTitle').innerText = '➕ 添加共同心愿';
+            document.getElementById('formCategory').value = currentCat;
+            document.getElementById('formTitle').value = '';
+            document.getElementById('formLocation').value = '';
+            document.getElementById('formNote').value = '';
+            document.getElementById('addModal').classList.remove('hidden');
+        }
+
+        function openEditModal(id) {
+            const it = (wishlistData.items || []).find(x => x.id === id);
+            if (!it) return;
+            editingItemId = id;
+            document.getElementById('addModalTitle').innerText = '✏️ 编辑共同心愿';
+            document.getElementById('formCategory').value = it.category || currentCat;
+            document.getElementById('formTitle').value = it.title || '';
+            document.getElementById('formLocation').value = it.location || '';
+            document.getElementById('formNote').value = it.note || '';
+            document.getElementById('addModal').classList.remove('hidden');
+        }
+
+        function closeAddModal() {
+            document.getElementById('addModal').classList.add('hidden');
+        }
+
+        async function saveWishItem() {
+            const category = document.getElementById('formCategory').value;
+            const title = document.getElementById('formTitle').value.trim();
+            const location = document.getElementById('formLocation').value.trim();
+            const note = document.getElementById('formNote').value.trim();
+            if (!title) return showToast('请填写心愿名称哦~');
+
+            const targetId = editingItemId;
+            const btn = document.getElementById('saveItemBtn');
+            btn.disabled = true;
+            try {
+                const res = await LoveCommon.mutateJson(WISHLIST_FILE, (draft) => {
+                    if (!Array.isArray(draft.items)) draft.items = [];
+                    if (targetId) {
+                        const it = draft.items.find(x => x.id === targetId);
+                        if (it) {
+                            it.category = category;
+                            it.title = title;
+                            it.location = location;
+                            it.note = note;
+                        }
+                    } else {
+                        draft.items.unshift({
+                            id: Date.now(),
+                            category,
+                            title,
+                            location,
+                            note,
+                            addedBy: myIdentity,
+                            createdAt: Date.now(),
+                            status: 'todo',
+                            doneAt: null,
+                            ratings: {}
+                        });
+                    }
+                    return draft;
+                }, { token: GITHUB_TOKEN, defaultValue: { items: [] }, loadingText: '正在保存心愿清单...', message: `${targetId ? 'Edit' : 'Add'} wishlist item ${title}` });
+
+                if (res.ok && res.data) {
+                    wishlistData = res.data;
+                    saveLocal();
+                    closeAddModal();
+                    if (category !== currentCat) switchCategory(category);
+                    else renderList();
+                    showToast(targetId ? '已更新心愿 ✨' : '已加入共同清单 🎉');
+                } else {
+                    showToast('保存失败，请检查网络');
+                }
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function deleteWishItem(id) {
+            if (!confirm('确定从清单移除这一项吗？')) return;
+            const res = await LoveCommon.mutateJson(WISHLIST_FILE, (draft) => {
+                if (!Array.isArray(draft.items)) return false;
+                draft.items = draft.items.filter(x => x.id !== id);
+                return draft;
+            }, { token: GITHUB_TOKEN, defaultValue: { items: [] }, message: `Delete wishlist item ${id}` });
+            if (res.ok && res.data) {
+                wishlistData = res.data;
+                saveLocal();
+                renderList();
+                showToast('已移除 🗑️');
+            }
+        }
+
+        function setRateStars(n) {
+            currentRateStars = n;
+            for (let i = 1; i <= 5; i++) {
+                const el = document.getElementById(`rStar${i}`);
+                if (!el) continue;
+                el.className = i <= n ? 'text-amber-400' : 'text-gray-300';
+            }
+        }
+
+        function openRateModal(id) {
+            const it = (wishlistData.items || []).find(x => x.id === id);
+            if (!it) return;
+            ratingItemId = id;
+            const myPrev = (it.ratings && it.ratings[myIdentity]) || null;
+            document.getElementById('rateItemTitle').innerText = `${CAT_META[it.category]?.icon || '✨'} ${it.title}`;
+            setRateStars(myPrev ? myPrev.stars : 5);
+            document.getElementById('rateReviewInput').value = myPrev ? (myPrev.review || '') : '';
+            document.getElementById('rateModal').classList.remove('hidden');
+        }
+
+        function closeRateModal() {
+            document.getElementById('rateModal').classList.add('hidden');
+        }
+
+        async function submitRatingCheckin() {
+            if (!ratingItemId) return;
+            const id = ratingItemId;
+            const stars = currentRateStars;
+            const review = document.getElementById('rateReviewInput').value.trim();
+            const btn = document.getElementById('submitRateBtn');
+            btn.disabled = true;
+            let wasTodo = false;
+            let partnerHadRated = false;
+            try {
+                const res = await LoveCommon.mutateJson(WISHLIST_FILE, (draft) => {
+                    if (!Array.isArray(draft.items)) return false;
+                    const it = draft.items.find(x => x.id === id);
+                    if (!it) return false;
+                    wasTodo = it.status !== 'done';
+                    if (!it.ratings) it.ratings = {};
+                    partnerHadRated = Boolean(it.ratings[partnerIdentity]);
+                    it.status = 'done';
+                    if (!it.doneAt) it.doneAt = Date.now();
+                    it.ratings[myIdentity] = { stars, review, time: Date.now() };
+                    return draft;
+                }, { token: GITHUB_TOKEN, defaultValue: { items: [] }, loadingText: '正在同步打卡与评分...', message: `Checkin wishlist ${id} by ${myIdentity}` });
+
+                if (res.ok && res.data) {
+                    wishlistData = res.data;
+                    saveLocal();
+                    closeRateModal();
+                    renderList();
+                    let tip = '打卡 & 评价已保存 ✅';
+                    if (wasTodo) {
+                        const pt = await LoveCommon.awardPoints(myIdentity, 2, '共同清单打卡完成', {
+                            dedupeKey: `wishlist_done_${id}_${myIdentity}`,
+                            token: GITHUB_TOKEN
+                        });
+                        if (pt.ok && !pt.skipped) tip = '打卡成功！奖励 +2 积分 🎉';
+                    } else if (partnerHadRated) {
+                        const pt = await LoveCommon.awardPoints(myIdentity, 1, '补写共同清单双人评价', {
+                            dedupeKey: `wishlist_review_${id}_${myIdentity}`,
+                            token: GITHUB_TOKEN
+                        });
+                        if (pt.ok && !pt.skipped) tip = '评价成功！补充双人短评 +1 积分 ✨';
+                    }
+                    showToast(tip);
+                } else {
+                    showToast('提交失败，请重试');
+                }
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        function openSpinModal() {
+            document.getElementById('spinModal').classList.remove('hidden');
+            runSpinAnimation();
+        }
+
+        function closeSpinModal() {
+            if (spinTimer) clearInterval(spinTimer);
+            document.getElementById('spinModal').classList.add('hidden');
+        }
+
+        function runSpinAnimation() {
+            if (spinTimer) clearInterval(spinTimer);
+            const allCats = document.getElementById('spinAllCatsToggle')?.checked;
+            const pool = (wishlistData.items || []).filter(it => it && it.status !== 'done' && (allCats || it.category === currentCat));
+            const titleEl = document.getElementById('spinResultTitle');
+            const metaEl = document.getElementById('spinResultMeta');
+            const badgeEl = document.getElementById('spinCatBadge');
+
+            if (!pool.length) {
+                lastSpinWinner = null;
+                badgeEl.innerText = CAT_META[currentCat].icon + ' ' + CAT_META[currentCat].label;
+                titleEl.innerText = '待打卡清单空空如也~';
+                metaEl.innerText = '先添加几个想去的店或想看的电影吧！';
+                return;
+            }
+
+            let ticks = 0;
+            spinTimer = setInterval(() => {
+                const pick = pool[Math.floor(Math.random() * pool.length)];
+                const cm = CAT_META[pick.category] || CAT_META.food;
+                badgeEl.innerText = `${cm.icon} ${cm.label}`;
+                titleEl.innerText = pick.title;
+                metaEl.innerText = pick.location ? `📍 ${pick.location}` : (pick.note || '正在摇签中...');
+                ticks++;
+                if (ticks >= 12) {
+                    clearInterval(spinTimer);
+                    spinTimer = null;
+                    lastSpinWinner = pick;
+                    metaEl.innerText = [pick.location ? `📍 ${pick.location}` : '', pick.note || ''].filter(Boolean).join(' · ') || '命运钦点！就去这个吧 ✨';
+                }
+            }, 65);
+        }
+
+        async function copySpinWinner() {
+            if (!lastSpinWinner) return showToast('还没有摇出结果哦~');
+            const cm = CAT_META[lastSpinWinner.category] || CAT_META.food;
+            const text = `${cm.icon} 我们从「共同清单」里摇中了：【${lastSpinWinner.title}】${lastSpinWinner.location ? '（' + lastSpinWinner.location + '）' : ''}，走起！✨`;
+            await LoveCommon.copyText(text);
+            showToast('已复制！快发给 TA 吧 📋');
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const params = new URLSearchParams(window.location.search);
+            const initCat = params.get('cat');
+            if (['food', 'movie', 'date'].includes(initCat)) currentCat = initCat;
+            loadLocal();
+            switchCategory(currentCat);
+            refreshWishlist(false);
+        });
+    </script>
+</body>
+</html>

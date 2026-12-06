@@ -559,15 +559,12 @@
         document.querySelectorAll('[data-lp-points]').forEach((el) => {
             if (val !== null) el.innerText = String(val);
         });
-        if (typeof delta === 'number' && delta !== 0) {
-            const dockBtn = document.getElementById('lpDockPointsBtn');
-            if (dockBtn) {
-                const pop = document.createElement('span');
-                pop.className = 'lp-pts-pop ' + (delta > 0 ? 'pos' : 'neg');
-                pop.innerText = (delta > 0 ? '+' : '') + delta + '分';
-                dockBtn.appendChild(pop);
-                setTimeout(() => { if (pop.parentNode) pop.parentNode.removeChild(pop); }, 1650);
-            }
+        if (typeof delta === 'number' && delta !== 0 && document.body) {
+            const toast = document.createElement('div');
+            toast.className = 'lp-pts-float-toast ' + (delta > 0 ? 'pos' : 'neg');
+            toast.innerText = `🪙 ${delta > 0 ? '+' : ''}${delta} 分` + (val !== null ? ` · 余额 ${val}` : '');
+            document.body.appendChild(toast);
+            setTimeout(() => { if (toast.parentNode) toast.parentNode.removeChild(toast); }, 1850);
         }
     }
 
@@ -655,7 +652,7 @@
         return { ok: r1.ok && r2.ok, heng: r1, qin: r2 };
     }
 
-    // ================= 6. 子页面通用底部快捷传送门 =================
+    // ================= 6. 子页面通用快捷传送门 =================
     const SUBPAGE_ITEMS = [
         { key: 'index', file: 'index.html', icon: '🏠', name: '秘密基地' },
         { key: 'diary', file: 'diary.html', icon: '💌', name: '悄悄话' },
@@ -665,7 +662,12 @@
         { key: 'hehao', file: 'hehao.html', icon: '🕊️', name: '和好急救' },
         { key: 'task', file: 'task.html', icon: '📖', name: '每日任务' },
         { key: 'shop', file: 'shop.html', icon: '🛍️', name: '心愿商城' },
-        { key: 'pet', file: 'pet.html', icon: '🐾', name: '养儿子' }
+        { key: 'pet', file: 'pet.html', icon: '🐾', name: '养儿子' },
+        { key: 'wishlist', file: 'wishlist.html', icon: '🍜', name: '共同清单' },
+        { key: 'recap', file: 'recap.html', icon: '📊', name: '时光报告' },
+        { key: 'care', file: 'care.html', icon: '🎁', name: '喜好礼物' },
+        { key: 'play', file: 'play.html', icon: '🎨', name: '游乐场' },
+        { key: 'ledger', file: 'ledger.html', icon: '💳', name: '小账本' }
     ];
 
     function getCurrentPageFile() {
@@ -709,6 +711,7 @@
         const identity = getIdentity();
         const curFile = getCurrentPageFile();
         const { map } = readPendingBadgeMap(identity);
+        const cachedPts = getCachedPoints(identity);
 
         let ov = document.getElementById('lpQuickNavModal');
         if (!ov) {
@@ -738,7 +741,14 @@
             '<div class="lp-nav-sheet">' +
                 '<div class="lp-nav-header">' +
                     '<h3 class="lp-nav-title">🧭 基地快捷传送门</h3>' +
-                    '<button type="button" class="lp-nav-close" id="lpQuickNavCloseBtn">✕</button>' +
+                    '<div class="lp-nav-header-actions">' +
+                        '<a href="shop.html" id="lpDockPointsBtn" class="lp-nav-pts-pill">' +
+                            '<span>🪙</span>' +
+                            `<span id="lpDockPoints">${cachedPts !== null ? cachedPts : '--'}</span>` +
+                            '<span>分 ›</span>' +
+                        '</a>' +
+                        '<button type="button" class="lp-nav-close" id="lpQuickNavCloseBtn">✕</button>' +
+                    '</div>' +
                 '</div>' +
                 `<div class="lp-nav-grid">${cardsHtml}</div>` +
                 '<div class="lp-nav-footer">' +
@@ -750,6 +760,7 @@
         const closeBtn = document.getElementById('lpQuickNavCloseBtn');
         if (closeBtn) closeBtn.addEventListener('click', closeQuickNav);
         ov.classList.remove('lp-hidden');
+        syncWalletPoints(identity).catch(() => {});
     }
 
     function initSubpageDock() {
@@ -764,28 +775,30 @@
         if (document.getElementById('lpSubpageDock')) return;
 
         const { totalOther } = readPendingBadgeMap(identity);
-        const cachedPts = getCachedPoints(identity);
 
-        const dock = document.createElement('footer');
-        dock.id = 'lpSubpageDock';
-        dock.className = 'lp-sub-dock';
-        dock.innerHTML =
-            '<a href="index.html" class="lp-dock-btn lp-dock-home">' +
-                '<span>🏠</span><span>首页</span>' +
-                `<span id="lpDockHomeBadge" class="lp-dock-badge${totalOther > 0 ? '' : ' lp-hidden'}">${totalOther > 9 ? '9+' : totalOther}</span>` +
-            '</a>' +
-            '<a href="shop.html" id="lpDockPointsBtn" class="lp-dock-btn lp-dock-pts">' +
-                '<span>🪙</span>' +
-                `<span id="lpDockPoints">${cachedPts !== null ? cachedPts : '--'}</span>` +
-                '<span>分 · 商城</span>' +
-            '</a>' +
-            '<button type="button" id="lpDockNavBtn" class="lp-dock-btn lp-dock-nav">' +
-                '<span>🧭</span><span>传送门</span>' +
-            '</button>';
+        const navBtn = document.createElement('button');
+        navBtn.type = 'button';
+        navBtn.id = 'lpDockNavBtn';
+        navBtn.className = 'lp-mini-nav-btn';
+        navBtn.title = '基地快捷传送门';
+        navBtn.innerHTML =
+            '<span>🧭</span>' +
+            `<span id="lpDockHomeBadge" class="lp-mini-nav-dot${totalOther > 0 ? '' : ' lp-hidden'}">${totalOther > 9 ? '9+' : totalOther}</span>`;
+        navBtn.addEventListener('click', openQuickNav);
 
-        document.body.appendChild(dock);
-        const navBtn = document.getElementById('lpDockNavBtn');
-        if (navBtn) navBtn.addEventListener('click', openQuickNav);
+        const backLink = document.querySelector('header a[href="index.html"]');
+        if (backLink && backLink.parentNode) {
+            const group = document.createElement('div');
+            group.id = 'lpSubpageDock';
+            group.className = 'lp-header-nav-group';
+            backLink.parentNode.insertBefore(group, backLink);
+            group.appendChild(backLink);
+            group.appendChild(navBtn);
+        } else {
+            navBtn.id = 'lpSubpageDock';
+            navBtn.classList.add('lp-mini-nav-fab');
+            document.body.appendChild(navBtn);
+        }
 
         if (typeof window !== 'undefined') {
             window.addEventListener('lp:points-changed', (ev) => {
