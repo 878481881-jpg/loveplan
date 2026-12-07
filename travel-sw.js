@@ -1,6 +1,6 @@
-// LovePlan PWA 极速离线壳 Service Worker (v23 - 移除账本页面📅图标)
-const CACHE_SHELL = 'loveplan-shell-v23';
-const CACHE_STATIC = 'loveplan-static-v23';
+// LovePlan PWA 极速离线壳 Service Worker (v25 - 全站现有模块体验全面升级)
+const CACHE_SHELL = 'loveplan-shell-v25';
+const CACHE_STATIC = 'loveplan-static-v25';
 
 const SHELL_ASSETS = [
     './common.css',

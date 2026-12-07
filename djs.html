@@ -182,6 +182,9 @@
                             <option value="争吵与和好">🤝 争吵与和好</option>
                             <option value="其他">📌 其他</option>
                         </select>
+                        <select id="dagYearFilter" onchange="renderDagArchive()" class="text-xs bg-white text-rose-500 border border-rose-200 rounded-full px-2.5 py-1 font-bold">
+                            <option value="ALL">全部年份</option>
+                        </select>
                         <select id="dagSortSelect" onchange="renderDagArchive()" class="text-xs bg-white text-rose-500 border border-rose-200 rounded-full px-2.5 py-1 font-bold">
                             <option value="time">最新 🕒</option>
                             <option value="stars">星级 ⭐</option>
@@ -245,7 +248,7 @@
                 </div>
 
                 <div id="dagView-archive" class="w-full block">
-                    <div id="dagArchiveList" class="w-full flex flex-col gap-3.5 pb-6"></div>
+                    <div id="dagArchiveList" class="w-full flex flex-col gap-3.5 pb-4 max-h-[52dvh] overflow-y-auto pr-1 custom-scrollbar"></div>
                 </div>
             </div>
 
@@ -315,17 +318,19 @@
                         <div id="firstChecklistGrid" class="hidden mt-3 grid grid-cols-2 gap-1.5 max-h-56 overflow-y-auto custom-scrollbar"></div>
                     </div>
 
-                    <div class="flex justify-between items-center mb-3 w-full bg-white/90 p-2 rounded-xl shadow-sm border border-rose-100 gap-2">
+                    <div class="flex justify-between items-center mb-3 w-full bg-white/90 p-2 rounded-xl shadow-sm border border-rose-100 gap-2 flex-wrap">
                         <button type="button" id="firstToggleUploadBtn" onclick="toggleFirstUploadDrawer()" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-400 to-pink-500 text-white text-xs font-bold shadow-sm active:scale-95 transition shrink-0">➕ 发布第一次</button>
                         <div class="flex items-center gap-1.5">
-                            <span class="text-xs text-rose-400 font-bold hidden sm:inline">排序:</span>
+                            <select id="firstYearFilter" onchange="renderFirstEvents()" class="text-xs bg-rose-50 border border-rose-100 text-rose-500 rounded-lg px-2 py-1.5 focus:outline-none font-bold">
+                                <option value="ALL">全部年份</option>
+                            </select>
                             <select id="firstSortSelect" onchange="renderFirstEvents()" class="text-xs bg-rose-50 border border-rose-100 text-rose-500 rounded-lg px-2 py-1.5 focus:outline-none font-medium">
                                 <option value="asc">时间顺序 (最早到最晚)</option>
                                 <option value="desc">时间逆序 (最晚到最早)</option>
                             </select>
                         </div>
                     </div>
-                    <div id="firstEventsList" class="w-full pb-6 flex flex-col space-y-4"></div>
+                    <div id="firstEventsList" class="w-full pb-4 flex flex-col space-y-4 max-h-[52dvh] overflow-y-auto pr-1 custom-scrollbar"></div>
                 </div>
             </div>
         </div>
@@ -1173,6 +1178,17 @@
             if (!container) return;
             const sortMode = document.getElementById('dagSortSelect')?.value || 'time';
             const catFilter = document.getElementById('dagCatFilter')?.value || 'ALL';
+            const yearSel = document.getElementById('dagYearFilter');
+            if (yearSel && Array.isArray(dagData.events)) {
+                const prevY = yearSel.value || 'ALL';
+                const years = [...new Set(dagData.events.map(e => {
+                    const d = new Date(Number(e.happenTime || e.createTime));
+                    return isNaN(d.getTime()) ? '' : String(d.getFullYear());
+                }).filter(Boolean))].sort().reverse();
+                yearSel.innerHTML = `<option value="ALL">全部年份</option>` + years.map(y => `<option value="${y}">${y}年</option>`).join('');
+                yearSel.value = years.includes(prevY) ? prevY : 'ALL';
+            }
+            const yearFilter = yearSel ? yearSel.value : 'ALL';
             const onlyUnwritten = document.getElementById('dagOnlyUnwritten')?.checked;
             const kw = (document.getElementById('dagSearchInput')?.value || '').trim().toLowerCase();
 
@@ -1182,6 +1198,7 @@
             }
             let displayEvents = [...dagData.events];
             if (catFilter !== 'ALL') displayEvents = displayEvents.filter(e => e.type === catFilter);
+            if (yearFilter !== 'ALL') displayEvents = displayEvents.filter(e => String(new Date(Number(e.happenTime || e.createTime)).getFullYear()) === yearFilter);
             if (onlyUnwritten) displayEvents = displayEvents.filter(e => !(e.reflections && e.reflections[myIdentity]));
             if (kw) {
                 displayEvents = displayEvents.filter(e => {
@@ -1679,13 +1696,27 @@
                 progressEl.innerText = `${doneCount}/${FIRST_TIME_TEMPLATES.length}`;
             }
 
+            const yearSel = document.getElementById('firstYearFilter');
+            if (yearSel) {
+                const prevY = yearSel.value || 'ALL';
+                const years = [...new Set(events.map(e => String(e.date || '').slice(0, 4)).filter(y => /^\d{4}$/.test(y)))].sort().reverse();
+                yearSel.innerHTML = `<option value="ALL">全部年份</option>` + years.map(y => `<option value="${y}">${y}年</option>`).join('');
+                yearSel.value = years.includes(prevY) ? prevY : 'ALL';
+            }
+            const yearFilter = yearSel ? yearSel.value : 'ALL';
+
             if (!container) return;
             const sortMode = document.getElementById('firstSortSelect')?.value || 'asc';
             if (events.length === 0) {
                 container.innerHTML = `<div class="w-full text-center text-sm text-gray-400 py-10">还没有记录任何“第一次”哦，快去发布吧~ 💖</div>`;
                 return;
             }
-            const list = [...events].sort((a, b) => {
+            const filtered = yearFilter === 'ALL' ? events : events.filter(e => String(e.date || '').startsWith(yearFilter));
+            if (filtered.length === 0) {
+                container.innerHTML = `<div class="w-full text-center text-xs text-gray-400 py-8">${yearFilter} 年还没有“第一次”记录哦~</div>`;
+                return;
+            }
+            const list = [...filtered].sort((a, b) => {
                 const da = LoveCommon.parseLocalYMD(a.date)?.getTime() || 0;
                 const db = LoveCommon.parseLocalYMD(b.date)?.getTime() || 0;
                 return sortMode === 'asc' ? (da - db) : (db - da);

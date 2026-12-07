@@ -1625,6 +1625,7 @@
         const WISHLIST_CACHE_KEY = 'loveGacha_travelWishlist_v1';
 
         let travelData = { posts: [], wishlist: [], wishlistNotes: {}, settings: {} };
+        let travelLedgerRecords = [];
         let travelSha = localStorage.getItem(TRAVEL_SHA_KEY) || null;
         let pollInterval = null;
         let isLikingSyncing = false;
@@ -2728,9 +2729,27 @@
             const cityMeta = CITY_MAP_BY_NAME[primaryCity];
             const primaryProv = cluster.province || (cityMeta ? cityMeta.province : '中国');
 
+            const targetCitySet = new Set((cluster.cities || []).map(c => normalizeCityName(c)).filter(Boolean));
+            const citySpendStats = (travelLedgerRecords || []).reduce((acc, r) => {
+                if (!r || r.type === 'deposit' || r.type === 'settle') return acc;
+                const amt = Number(r.amount || 0);
+                if (!Number.isFinite(amt) || amt <= 0) return acc;
+                const normCity = normalizeCityName(String(r.city || '').trim());
+                if (!normCity || !targetCitySet.has(normCity)) return acc;
+                acc.total += amt;
+                acc.count += 1;
+                return acc;
+            }, { total: 0, count: 0 });
+            const citySpendBannerHtml = citySpendStats.count > 0
+                ? `<a href="ledger.html" class="flex items-center justify-between gap-2 bg-gradient-to-r from-amber-50 to-rose-50 border border-amber-200/80 rounded-2xl px-3 py-2 text-xs hover:bg-amber-50 transition">
+                    <span class="font-bold text-amber-700 truncate">💳 在此地累计恋爱花费 <b>¥${citySpendStats.total.toFixed(2)}</b> (${citySpendStats.count}笔)</span>
+                    <span class="text-[10px] font-black text-rose-500 shrink-0">去账本 ›</span>
+                </a>`
+                : '';
+
             if (cluster.posts.length === 0) {
                 const wished = getWishlistSet().has(primaryCity);
-                listEl.innerHTML = `
+                listEl.innerHTML = citySpendBannerHtml + `
                     <div class="text-center py-7 bg-white rounded-2xl border border-rose-100 p-4">
                         <div class="text-3xl mb-2">✈️</div>
                         <p class="text-sm font-bold text-gray-600 mb-1">我们还没在【${escapeHtml(primaryCity)}】留下照片哦</p>
@@ -2758,7 +2777,7 @@
                 : cluster.posts.filter(p => Array.isArray(p.tags) && p.tags.includes(currentAlbumTagFilter));
 
             if (filtered.length === 0) {
-                listEl.innerHTML = filterBarHtml + `<div class="bg-white rounded-2xl p-6 text-center text-xs text-gray-400 border border-rose-100">该标签下还没有【${primaryCity}】的记录哦 🍃</div>`;
+                listEl.innerHTML = citySpendBannerHtml + filterBarHtml + `<div class="bg-white rounded-2xl p-6 text-center text-xs text-gray-400 border border-rose-100">该标签下还没有【${primaryCity}】的记录哦 🍃</div>`;
                 return;
             }
 
@@ -2809,7 +2828,7 @@
                 `;
             }).join('');
 
-            listEl.innerHTML = filterBarHtml + cardsHtml;
+            listEl.innerHTML = citySpendBannerHtml + filterBarHtml + cardsHtml;
         }
 
         function closeCityAlbumModal() {
@@ -3970,7 +3989,21 @@
             renderUploadTagsUI();
         }
 
+        async function fetchTravelLedger(force = false) {
+            if (!GITHUB_TOKEN || !window.LoveCommon) return;
+            try {
+                const res = await LoveCommon.fetchJson('data/ledger.json', { token: GITHUB_TOKEN, useEtagCache: !force });
+                if (res && res.ok && res.data && Array.isArray(res.data.records)) {
+                    travelLedgerRecords = res.data.records;
+                    if (currentAlbumCluster && !document.getElementById('cityAlbumModal')?.classList.contains('hidden')) {
+                        renderClusterAlbumPosts(currentAlbumCluster);
+                    }
+                }
+            } catch (e) {}
+        }
+
         async function fetchTravelData(force = false) {
+            fetchTravelLedger(force);
             if (!GITHUB_TOKEN) return false;
             setSyncStatus('syncing', '同步中');
             try {

@@ -102,8 +102,11 @@
             <input type="search" id="searchInput" oninput="renderList()" placeholder="🔍 搜名字 / 地点 / 备注..." class="flex-1 min-w-0 bg-white/90 border border-rose-100 rounded-full px-3 py-1.5 text-xs font-medium text-gray-700 outline-none focus:border-rose-300">
         </div>
 
+        <!-- 地点筛选标签条 -->
+        <div id="wishlistCityChips" class="w-full flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 hidden"></div>
+
         <!-- 列表容器 -->
-        <div id="wishlistContainer" class="w-full space-y-2.5"></div>
+        <div id="wishlistContainer" class="w-full space-y-2.5 max-h-[52dvh] min-h-[160px] overflow-y-auto pr-1 custom-scrollbar"></div>
     </main>
 
     <!-- 添加/编辑心愿弹窗 -->
@@ -191,6 +194,22 @@
         </div>
     </div>
 
+    <!-- 异地同步开播倒计时弹窗 -->
+    <div id="syncPlayModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" onclick="if(event.target===this) closeSyncPlayModal()">
+        <div class="bg-white rounded-[2rem] w-full max-w-xs p-5 shadow-2xl border-2 border-indigo-100 text-center space-y-3">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-black text-indigo-500">🎬 异地同步开播</h3>
+                <button type="button" onclick="closeSyncPlayModal()" class="w-7 h-7 rounded-full bg-indigo-50 text-gray-400 font-bold text-xs flex items-center justify-center">✕</button>
+            </div>
+            <div id="syncPlayTitle" class="text-xs font-black text-gray-700 bg-indigo-50/70 rounded-xl px-3 py-1.5 truncate">--</div>
+            <div class="py-4 rounded-2xl bg-gradient-to-br from-indigo-50 via-rose-50 to-amber-50 border border-indigo-100">
+                <div id="syncCountdownNum" class="text-5xl font-black text-indigo-500 tracking-tight">3</div>
+                <div id="syncCountdownHint" class="text-[11px] font-bold text-gray-500 mt-1">连麦倒计时，数到 GO 一起按播放！</div>
+            </div>
+            <button type="button" onclick="restartSyncCountdown()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-400 to-rose-400 text-white text-xs font-black shadow-sm active:scale-95">⏱️ 重新 3-2-1 倒计时</button>
+        </div>
+    </div>
+
     <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-gray-900/90 text-white px-5 py-2.5 rounded-full shadow-lg text-xs font-bold hidden pointer-events-none z-[120] whitespace-nowrap"></div>
 
     <script>
@@ -210,11 +229,13 @@
         let wishlistData = { items: [] };
         let currentCat = 'food';
         let currentStatus = 'all';
+        let cityFilter = '';
         let editingItemId = null;
         let ratingItemId = null;
         let currentRateStars = 5;
         let lastSpinWinner = null;
         let spinTimer = null;
+        let syncTimer = null;
 
         function escapeHtml(s) { return LoveCommon.escapeHtml(s); }
         function escapeAttr(s) { return LoveCommon.escapeAttr(s); }
@@ -258,6 +279,7 @@
 
         function switchCategory(cat) {
             currentCat = cat;
+            cityFilter = '';
             ['food', 'movie', 'date'].forEach(c => {
                 const btn = document.getElementById(`catBtn-${c}`);
                 if (!btn) return;
@@ -265,6 +287,11 @@
                     ? 'py-2 rounded-full text-xs font-black transition-all bg-gradient-to-r from-rose-400 to-pink-500 text-white shadow-sm'
                     : 'py-2 rounded-full text-xs font-bold transition-all text-rose-400 hover:bg-rose-50';
             });
+            renderList();
+        }
+
+        function setCityFilter(city) {
+            cityFilter = cityFilter === city ? '' : city;
             renderList();
         }
 
@@ -295,10 +322,30 @@
                 statsEl.innerText = `${CAT_META[currentCat].label}：${todoTotal} 项想去 · ${doneTotal} 项已打卡`;
             }
 
+            // 城市/地点快捷筛选标签
+            const cityCounts = {};
+            catItems.forEach(it => {
+                const loc = String(it.location || '').trim();
+                if (loc) cityCounts[loc] = (cityCounts[loc] || 0) + 1;
+            });
+            const cityKeys = Object.keys(cityCounts).sort((a, b) => cityCounts[b] - cityCounts[a]).slice(0, 12);
+            if (cityFilter && !cityCounts[cityFilter]) cityFilter = '';
+            const chipsBox = document.getElementById('wishlistCityChips');
+            if (chipsBox) {
+                if (cityKeys.length) {
+                    chipsBox.classList.remove('hidden');
+                    chipsBox.innerHTML = `<button type="button" onclick="setCityFilter('')" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border shrink-0 transition ${!cityFilter ? 'bg-rose-500 text-white border-rose-500' : 'bg-white text-gray-500 border-rose-100'}">全部地点</button>` +
+                        cityKeys.map(loc => `<button type="button" onclick="setCityFilter('${escapeAttr(loc)}')" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border shrink-0 transition ${cityFilter === loc ? 'bg-rose-500 text-white border-rose-500' : 'bg-white text-rose-400 border-rose-100'}">📍 ${escapeHtml(loc)} (${cityCounts[loc]})</button>`).join('');
+                } else {
+                    chipsBox.classList.add('hidden');
+                }
+            }
+
             const kw = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
             let list = catItems.filter(it => {
                 if (currentStatus === 'todo' && it.status === 'done') return false;
                 if (currentStatus === 'done' && it.status !== 'done') return false;
+                if (cityFilter && String(it.location || '').trim() !== cityFilter) return false;
                 if (kw) {
                     const txt = [it.title, it.location, it.note].filter(Boolean).join(' ').toLowerCase();
                     if (!txt.includes(kw)) return false;
@@ -316,7 +363,7 @@
             const container = document.getElementById('wishlistContainer');
             if (!container) return;
             if (!list.length) {
-                container.innerHTML = `<div class="bg-white/90 rounded-2xl p-8 text-center border border-rose-100 text-xs text-gray-400">${kw ? '没有搜到匹配的心愿哦~' : CAT_META[currentCat].empty}</div>`;
+                container.innerHTML = `<div class="bg-white/90 rounded-2xl p-8 text-center border border-rose-100 text-xs text-gray-400">${(kw || cityFilter) ? '没有搜到匹配的心愿哦~' : CAT_META[currentCat].empty}</div>`;
                 return;
             }
 
@@ -325,6 +372,34 @@
                 const ratings = it.ratings || {};
                 const myRate = ratings[myIdentity];
                 const ptRate = ratings[partnerIdentity];
+                const bothRated = Boolean(myRate && ptRate);
+                const ep = Math.max(0, Number(it.progress || 0));
+                const movieBarHtml = it.category === 'movie' ? `
+                    <div class="mt-2 pt-2 border-t border-indigo-50 flex items-center justify-between gap-2 text-[10px]">
+                        <div class="flex items-center gap-1">
+                            <span class="font-bold text-indigo-500">📺 看到第 ${ep} 集</span>
+                            <button type="button" onclick="bumpMovieProgress(${Number(it.id)}, -1)" class="w-5 h-5 rounded-full bg-indigo-50 text-indigo-600 font-black">-1</button>
+                            <button type="button" onclick="bumpMovieProgress(${Number(it.id)}, 1)" class="w-5 h-5 rounded-full bg-indigo-50 text-indigo-600 font-black">+1</button>
+                        </div>
+                        <button type="button" onclick="openSyncPlayModal('${escapeAttr(it.title)}')" class="px-2.5 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-600 border border-indigo-200 font-black active:scale-95">⏱️ 同步开播</button>
+                    </div>` : '';
+
+                let reviewBlockHtml = '';
+                if (isDone) {
+                    if (bothRated) {
+                        reviewBlockHtml = `
+                            <div class="text-[11px] bg-rose-50/70 rounded-xl px-2.5 py-1.5 flex items-start justify-between gap-2"><span><b class="text-rose-500">${escapeHtml(myIdentity)}：</b>${escapeHtml(myRate.review || '已打卡好评')}</span><span class="text-amber-500 shrink-0">${renderStars(myRate.stars)}</span></div>
+                            <div class="text-[11px] bg-sky-50/70 rounded-xl px-2.5 py-1.5 flex items-start justify-between gap-2"><span><b class="text-sky-600">${escapeHtml(partnerIdentity)}：</b>${escapeHtml(ptRate.review || '已打卡好评')}</span><span class="text-amber-500 shrink-0">${renderStars(ptRate.stars)}</span></div>`;
+                    } else if (myRate) {
+                        reviewBlockHtml = `
+                            <div class="text-[11px] bg-rose-50/70 rounded-xl px-2.5 py-1.5 flex items-start justify-between gap-2"><span><b class="text-rose-500">${escapeHtml(myIdentity)}：</b>${escapeHtml(myRate.review || '已打卡好评')}</span><span class="text-amber-500 shrink-0">${renderStars(myRate.stars)}</span></div>
+                            <div class="text-[10px] text-gray-400 bg-gray-50 rounded-xl px-2.5 py-1.5">⏳ 等 ${escapeHtml(partnerIdentity)} 也写完评价，即可对比双人打分~</div>`;
+                    } else if (ptRate) {
+                        reviewBlockHtml = `
+                            <div class="text-[11px] text-indigo-600 font-bold bg-indigo-50/80 rounded-xl px-2.5 py-1.5">🔒 ${escapeHtml(partnerIdentity)} 已写完私密评价，补写你的评价立刻双盲解锁！</div>`;
+                    }
+                }
+
                 return `
                 <div class="bg-white/95 rounded-2xl p-3.5 shadow-sm border ${isDone ? 'border-emerald-100' : 'border-rose-100'} animate-fade-in">
                     <div class="flex items-start justify-between gap-2">
@@ -341,16 +416,18 @@
                             <button type="button" onclick="deleteWishItem(${Number(it.id)})" class="text-[11px] text-gray-400 hover:text-rose-500 bg-gray-50 px-2 py-1 rounded-lg font-bold">🗑️</button>
                         </div>
                     </div>
-
+                    ${movieBarHtml}
                     ${isDone ? `
                         <div class="mt-2.5 pt-2.5 border-t border-emerald-50 space-y-1.5">
-                            ${myRate ? `<div class="text-[11px] bg-rose-50/70 rounded-xl px-2.5 py-1.5 flex items-start justify-between gap-2"><span><b class="text-rose-500">${escapeHtml(myIdentity)}：</b>${escapeHtml(myRate.review || '已打卡好评')}</span><span class="text-amber-500 shrink-0">${renderStars(myRate.stars)}</span></div>` : ''}
-                            ${ptRate ? `<div class="text-[11px] bg-sky-50/70 rounded-xl px-2.5 py-1.5 flex items-start justify-between gap-2"><span><b class="text-sky-600">${escapeHtml(partnerIdentity)}：</b>${escapeHtml(ptRate.review || '已打卡好评')}</span><span class="text-amber-500 shrink-0">${renderStars(ptRate.stars)}</span></div>` : ''}
-                            <div class="flex items-center justify-between pt-1">
-                                <span class="text-[10px] text-gray-400">打卡于 ${escapeHtml(LoveCommon.formatRelativeTime(it.doneAt || it.createdAt))}</span>
-                                <button type="button" onclick="openRateModal(${Number(it.id)})" class="text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 active:scale-95">
-                                    ${myRate ? '✏️ 修改我的评价' : '✍️ 补写我的评价 (+1分)'}
-                                </button>
+                            ${reviewBlockHtml}
+                            <div class="flex items-center justify-between pt-1 gap-2">
+                                <span class="text-[10px] text-gray-400 truncate">打卡于 ${escapeHtml(LoveCommon.formatRelativeTime(it.doneAt || it.createdAt))}</span>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <a href="ledger.html" class="text-[10px] font-bold px-2 py-1 rounded-full bg-rose-50 text-rose-500 border border-rose-100">💳 记一笔</a>
+                                    <button type="button" onclick="openRateModal(${Number(it.id)})" class="text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 active:scale-95">
+                                        ${myRate ? '✏️ 修改评价' : '✍️ 补写评价 (+1分)'}
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     ` : `
@@ -363,6 +440,46 @@
                     `}
                 </div>`;
             }).join('');
+        }
+
+        async function bumpMovieProgress(id, delta) {
+            const res = await LoveCommon.mutateJson(WISHLIST_FILE, (draft) => {
+                if (!Array.isArray(draft.items)) return false;
+                const it = draft.items.find(x => x.id === id);
+                if (!it) return false;
+                it.progress = Math.max(0, Number(it.progress || 0) + delta);
+                return draft;
+            }, { token: GITHUB_TOKEN, silent: true, defaultValue: { items: [] }, message: `Update movie progress ${id}` });
+            if (res.ok && res.data) { wishlistData = res.data; saveLocal(); renderList(); }
+        }
+
+        function openSyncPlayModal(title) {
+            document.getElementById('syncPlayTitle').innerText = title || '双人同步观影';
+            document.getElementById('syncPlayModal').classList.remove('hidden');
+            restartSyncCountdown();
+        }
+        function closeSyncPlayModal() {
+            if (syncTimer) clearInterval(syncTimer);
+            document.getElementById('syncPlayModal').classList.add('hidden');
+        }
+        function restartSyncCountdown() {
+            if (syncTimer) clearInterval(syncTimer);
+            let n = 3;
+            const numEl = document.getElementById('syncCountdownNum');
+            const hintEl = document.getElementById('syncCountdownHint');
+            numEl.innerText = '3';
+            hintEl.innerText = '连麦准备好进度条，准备一起按播放！';
+            syncTimer = setInterval(() => {
+                n--;
+                if (n > 0) {
+                    numEl.innerText = String(n);
+                } else {
+                    clearInterval(syncTimer);
+                    syncTimer = null;
+                    numEl.innerText = 'GO!';
+                    hintEl.innerText = '🎬 立即按下播放！祝你们观影愉快~';
+                }
+            }, 1000);
         }
 
         function openAddModal() {

@@ -148,7 +148,7 @@
                 </div>
 
                 <!-- 搜索与筛选条 -->
-                <div class="flex flex-wrap gap-1.5 mb-3">
+                <div class="flex flex-wrap gap-1.5 mb-2.5">
                     <input id="diarySearchInput" type="text" oninput="renderDiaryUI(true)" placeholder="🔍 搜关键词..." class="flex-1 min-w-[110px] text-xs bg-rose-50/50 border border-rose-100 rounded-full px-3 py-1.5 focus:outline-none">
                     <select id="diaryAuthorFilter" onchange="renderDiaryUI(true)" class="text-[11px] bg-rose-50 border border-rose-100 text-rose-500 rounded-full px-2 py-1 font-bold">
                         <option value="ALL">全部作者</option>
@@ -157,11 +157,18 @@
                     </select>
                     <select id="diaryTypeFilter" onchange="renderDiaryUI(true)" class="text-[11px] bg-rose-50 border border-rose-100 text-rose-500 rounded-full px-2 py-1 font-bold">
                         <option value="ALL">全部类型</option>
+                        <option value="starred">⭐ 珍藏</option>
                         <option value="image">含照片</option>
                         <option value="audio">含语音</option>
                         <option value="capsule">时光胶囊</option>
                     </select>
+                    <select id="diaryMonthFilter" onchange="renderDiaryUI(true)" class="text-[11px] bg-rose-50 border border-rose-100 text-rose-500 rounded-full px-2 py-1 font-bold">
+                        <option value="ALL">全部月份</option>
+                    </select>
                 </div>
+
+                <!-- 心情统计条 -->
+                <div id="diaryMoodStatsBar" class="hidden w-full mb-2.5 px-3 py-1.5 rounded-2xl bg-rose-50/70 border border-rose-100 text-[11px] text-rose-500 font-bold flex items-center justify-between gap-2 flex-wrap"></div>
 
                 <!-- 那年今日横幅 -->
                 <div id="onThisDayBanner" class="hidden w-full mb-3 bg-gradient-to-r from-amber-50 to-rose-50 border border-amber-200 rounded-xl p-3 text-xs space-y-1"></div>
@@ -198,6 +205,36 @@
     <div id="imageViewerModal" class="fixed inset-0 bg-black/90 z-50 hidden flex items-center justify-center p-2 transition-opacity opacity-0" onclick="closeImageViewer()">
         <button class="absolute top-4 right-4 text-white hover:text-rose-400 text-3xl font-bold z-50 bg-black/30 rounded-full w-10 h-10 flex items-center justify-center" onclick="closeImageViewer()">&times;</button>
         <img id="fullSizeImage" src="" class="max-w-full max-h-full object-contain rounded-md transform scale-95 transition-transform duration-300" onclick="event.stopPropagation()">
+    </div>
+
+    <!-- 编辑悄悄话弹窗 -->
+    <div id="editDiaryModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" onclick="if(event.target===this) closeEditDiaryModal()">
+        <div class="bg-white night-modal rounded-3xl w-full max-w-sm p-5 shadow-2xl border-2 border-rose-100 space-y-3">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-black text-rose-500">✏️ 修改悄悄话</h3>
+                <button type="button" onclick="closeEditDiaryModal()" class="w-7 h-7 rounded-full bg-rose-50 text-gray-400 font-bold text-xs flex items-center justify-center">✕</button>
+            </div>
+            <div id="editDiaryMoodBar" class="flex items-center gap-1.5 flex-wrap"></div>
+            <textarea id="editDiaryText" rows="5" maxlength="1000" class="w-full p-3 rounded-2xl border border-rose-200 bg-rose-50/40 text-sm text-gray-700 outline-none resize-none select-text"></textarea>
+            <div class="flex gap-2">
+                <button type="button" onclick="closeEditDiaryModal()" class="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-600 text-xs font-bold">取消</button>
+                <button type="button" onclick="saveEditedDiary()" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-rose-400 to-pink-500 text-white text-xs font-black">保存修改 💾</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 悄悄话信纸卡片图弹窗 -->
+    <div id="diaryCardModal" class="fixed inset-0 bg-black/65 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" onclick="if(event.target===this) closeDiaryCardModal()">
+        <div class="bg-white rounded-[2rem] w-full max-w-sm p-4 shadow-2xl border-2 border-rose-100 flex flex-col max-h-[90dvh] space-y-3">
+            <div class="flex items-center justify-between shrink-0">
+                <h3 class="text-sm font-black text-rose-500">🖼️ 珍藏信纸卡片</h3>
+                <button type="button" onclick="closeDiaryCardModal()" class="w-7 h-7 rounded-full bg-rose-50 text-gray-400 font-bold text-xs flex items-center justify-center">✕</button>
+            </div>
+            <div class="flex-1 overflow-y-auto flex justify-center bg-rose-50/40 rounded-2xl p-2">
+                <canvas id="diaryCardCanvas" width="720" height="960" class="w-full h-auto rounded-xl shadow-md bg-white"></canvas>
+            </div>
+            <button type="button" onclick="downloadDiaryCard()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-rose-400 to-pink-500 text-white text-xs font-black shadow-sm shrink-0">⬇️ 保存高清信纸图</button>
+        </div>
     </div>
 
     <div id="toast" class="fixed top-10 left-1/2 transform -translate-x-1/2 bg-gray-800/90 text-white px-6 py-3 rounded-full shadow-lg text-sm font-medium hidden z-50 whitespace-nowrap"></div>
@@ -720,16 +757,39 @@
 
             renderOnThisDay(allDiaries);
 
+            // 动态填充月份筛选下拉
+            const monthSel = document.getElementById('diaryMonthFilter');
+            if (monthSel) {
+                const prevMonthVal = monthSel.value || 'ALL';
+                const monthCounts = {};
+                allDiaries.forEach(entry => {
+                    const ts = parseEntryTs(entry.time);
+                    if (!ts) return;
+                    const ym = LoveCommon.getLocalDateStr(new Date(ts)).slice(0, 7);
+                    monthCounts[ym] = (monthCounts[ym] || 0) + 1;
+                });
+                const months = Object.keys(monthCounts).sort().reverse();
+                monthSel.innerHTML = `<option value="ALL">全部月份</option>` + months.map(ym => `<option value="${ym}">${ym} (${monthCounts[ym]})</option>`).join('');
+                monthSel.value = months.includes(prevMonthVal) ? prevMonthVal : 'ALL';
+            }
+
             const kw = (document.getElementById('diarySearchInput')?.value || '').trim().toLowerCase();
             const authorFilter = document.getElementById('diaryAuthorFilter')?.value || 'ALL';
             const typeFilter = document.getElementById('diaryTypeFilter')?.value || 'ALL';
+            const monthFilter = document.getElementById('diaryMonthFilter')?.value || 'ALL';
 
             const filtered = allDiaries.filter(entry => {
                 if (authorFilter === 'ME' && !entry.isSelf) return false;
                 if (authorFilter === 'TA' && entry.isSelf) return false;
+                if (typeFilter === 'starred' && !entry.starred) return false;
                 if (typeFilter === 'image' && !entry.image) return false;
                 if (typeFilter === 'audio' && !entry.audio) return false;
                 if (typeFilter === 'capsule' && !entry.unlockTime) return false;
+                if (monthFilter !== 'ALL') {
+                    const ts = parseEntryTs(entry.time);
+                    const ym = ts ? LoveCommon.getLocalDateStr(new Date(ts)).slice(0, 7) : '';
+                    if (ym !== monthFilter) return false;
+                }
                 if (kw) {
                     const isHiddenLocked = entry.unlockTime && (now < entry.unlockTime || !entry.opened);
                     if (isHiddenLocked) return false;
@@ -737,6 +797,21 @@
                 }
                 return true;
             });
+
+            // 心情统计条
+            const moodStatsEl = document.getElementById('diaryMoodStatsBar');
+            if (moodStatsEl) {
+                if (filtered.length > 0) {
+                    const mCounts = {};
+                    filtered.forEach(en => { if (en.mood) mCounts[en.mood] = (mCounts[en.mood] || 0) + 1; });
+                    const mParts = MOODS.filter(m => mCounts[m.id]).map(m => `${m.icon}${m.label} ${mCounts[m.id]}`);
+                    const starredCnt = filtered.filter(en => en.starred).length;
+                    moodStatsEl.innerHTML = `<span>共 ${filtered.length} 篇${starredCnt ? ` · ⭐${starredCnt}珍藏` : ''}</span><span>${mParts.join(' · ') || '记录心情点滴'}</span>`;
+                    moodStatsEl.classList.remove('hidden');
+                } else {
+                    moodStatsEl.classList.add('hidden');
+                }
+            }
 
             if (allDiaries.length === 0) {
                 container.innerHTML = '<p class="text-sm text-gray-400 text-center py-8">还没有记录哦，快写下第一篇悄悄话吧~ 📝</p>';
@@ -802,10 +877,13 @@
                     `).join('');
 
                     footerHtml = `
-                        <div class="mt-2 pt-1.5 border-t border-white/60 flex items-center justify-between gap-1">
+                        <div class="mt-2 pt-1.5 border-t border-white/60 flex items-center justify-between gap-1 flex-wrap">
                             <div class="flex items-center gap-1" id="react_summary_${safeKey}">${buildReactionSummaryHtml(entry)}</div>
-                            <div class="flex items-center gap-1">
+                            <div class="flex items-center gap-1 flex-wrap">
                                 ${reactButtons}
+                                <button type="button" data-action="star" data-time="${escapeAttr(entry.time)}" data-author="${escapeAttr(entry.author)}" class="px-1.5 py-0.5 rounded-full bg-white/85 border ${entry.starred ? 'border-amber-300 text-amber-500' : 'border-rose-100 text-gray-400'} text-[10px] font-bold" title="珍藏">${entry.starred ? '⭐' : '☆'}</button>
+                                ${entry.isSelf ? `<button type="button" data-action="edit" data-time="${escapeAttr(entry.time)}" data-author="${escapeAttr(entry.author)}" class="px-1.5 py-0.5 rounded-full bg-white/85 border border-rose-100 text-[10px] font-bold text-gray-500">✏️</button>` : ''}
+                                <button type="button" data-action="card" data-time="${escapeAttr(entry.time)}" data-author="${escapeAttr(entry.author)}" class="px-1.5 py-0.5 rounded-full bg-white/85 border border-rose-100 text-[10px] font-bold text-amber-600">🖼️ 信纸</button>
                                 <button type="button" data-action="reply" data-time="${escapeAttr(entry.time)}" data-author="${escapeAttr(entry.author)}" class="px-2 py-0.5 rounded-full bg-white/85 border border-rose-100 text-[10px] font-bold text-rose-400">↩️ 回复</button>
                             </div>
                         </div>
@@ -816,8 +894,8 @@
                     <div class="w-[92%] sm:w-[88%] ${alignClass} relative animate-fade-in">
                         <div class="p-3 rounded-2xl border ${bgClass} break-words shadow-sm flex flex-col relative">
                             <div class="text-[12px] font-bold ${textClass} mb-1.5 flex items-center justify-between gap-2 border-b border-white/50 pb-1.5">
-                                <span class="flex items-center gap-1">👦 ${escapeHtml(entry.author)} ${moodIconHtml}</span>
-                                <span class="${timeClass} font-normal text-[10px] font-mono">${escapeHtml(displayTime)}</span>
+                                <span class="flex items-center gap-1">👦 ${escapeHtml(entry.author)} ${moodIconHtml}${entry.starred ? '<span class="text-xs">⭐</span>' : ''}</span>
+                                <span class="${timeClass} font-normal text-[10px] font-mono">${escapeHtml(displayTime)}${entry.editedAt ? ' · 已编辑' : ''}</span>
                             </div>
                             ${contentHtml}
                             ${footerHtml}
@@ -850,8 +928,172 @@
                 setReaction(btn.getAttribute('data-time'), btn.getAttribute('data-author'), btn.getAttribute('data-emoji'));
             } else if (action === 'reply') {
                 setReplyQuote(btn.getAttribute('data-time'), btn.getAttribute('data-author'));
+            } else if (action === 'star') {
+                toggleStarDiary(btn.getAttribute('data-time'), btn.getAttribute('data-author'));
+            } else if (action === 'edit') {
+                openEditDiaryModal(btn.getAttribute('data-time'), btn.getAttribute('data-author'));
+            } else if (action === 'card') {
+                openDiaryCardModal(btn.getAttribute('data-time'), btn.getAttribute('data-author'));
             }
         });
+
+        let editingDiaryTarget = null;
+        let editingDiaryMood = 'happy';
+
+        async function toggleStarDiary(msgTime, msgAuthor) {
+            const isTargetHeng = msgAuthor === '哼哼';
+            const targetPath = isTargetHeng ? FILE_H_RJ : FILE_Q_RJ;
+            const res = await LoveCommon.mutateJson(targetPath, (draft) => {
+                if (!Array.isArray(draft.diaries)) return false;
+                const t = draft.diaries.find(d => String(d.time) === String(msgTime));
+                if (!t) return false;
+                t.starred = !t.starred;
+                return draft;
+            }, { token: GITHUB_TOKEN, defaultValue: { diaries: [] }, message: `Star diary ${msgTime}` });
+            if (res.ok) {
+                if (isTargetHeng) dataHRj = res.data; else dataQRj = res.data;
+                try {
+                    localStorage.setItem(CACHE_H_KEY, JSON.stringify(dataHRj));
+                    localStorage.setItem(CACHE_Q_KEY, JSON.stringify(dataQRj));
+                } catch (e) {}
+                renderDiaryUI(true);
+                showToast('珍藏状态已更新 ⭐');
+            }
+        }
+
+        function renderEditMoodBar() {
+            const bar = document.getElementById('editDiaryMoodBar');
+            if (!bar) return;
+            bar.innerHTML = MOODS.map(m => `
+                <button type="button" onclick="editingDiaryMood='${m.id}'; renderEditMoodBar();" class="px-2.5 py-1 rounded-full text-xs border transition ${editingDiaryMood === m.id ? 'bg-rose-500 text-white border-rose-500 font-bold' : 'bg-rose-50 text-gray-600 border-rose-100'}">${m.icon} ${m.label}</button>
+            `).join('');
+        }
+
+        function openEditDiaryModal(msgTime, msgAuthor) {
+            const entry = findEntryInMemory(msgTime, msgAuthor);
+            if (!entry || entry.author !== myIdentity) return;
+            editingDiaryTarget = { time: msgTime, author: msgAuthor };
+            editingDiaryMood = entry.mood || 'happy';
+            renderEditMoodBar();
+            document.getElementById('editDiaryText').value = entry.content || '';
+            document.getElementById('editDiaryModal').classList.remove('hidden');
+        }
+        function closeEditDiaryModal() {
+            document.getElementById('editDiaryModal').classList.add('hidden');
+            editingDiaryTarget = null;
+        }
+        async function saveEditedDiary() {
+            if (!editingDiaryTarget) return;
+            const newText = document.getElementById('editDiaryText').value.trim();
+            if (!newText) return showToast('悄悄话内容不能为空哦~');
+            const isTargetHeng = editingDiaryTarget.author === '哼哼';
+            const targetPath = isTargetHeng ? FILE_H_RJ : FILE_Q_RJ;
+            const targetTime = editingDiaryTarget.time;
+            const res = await LoveCommon.mutateJson(targetPath, (draft) => {
+                if (!Array.isArray(draft.diaries)) return false;
+                const t = draft.diaries.find(d => String(d.time) === String(targetTime));
+                if (!t) return false;
+                t.content = newText;
+                t.mood = editingDiaryMood;
+                t.editedAt = Date.now();
+                return draft;
+            }, { token: GITHUB_TOKEN, defaultValue: { diaries: [] }, loadingText: '正在保存修改...', message: `Edit diary ${targetTime}` });
+            if (res.ok) {
+                if (isTargetHeng) dataHRj = res.data; else dataQRj = res.data;
+                try {
+                    localStorage.setItem(CACHE_H_KEY, JSON.stringify(dataHRj));
+                    localStorage.setItem(CACHE_Q_KEY, JSON.stringify(dataQRj));
+                } catch (e) {}
+                closeEditDiaryModal();
+                renderDiaryUI(true);
+                showToast('悄悄话已更新 ✨');
+            }
+        }
+
+        function openDiaryCardModal(msgTime, msgAuthor) {
+            const entry = findEntryInMemory(msgTime, msgAuthor);
+            if (!entry) return;
+            document.getElementById('diaryCardModal').classList.remove('hidden');
+            drawDiaryCard(entry);
+        }
+        function closeDiaryCardModal() {
+            document.getElementById('diaryCardModal').classList.add('hidden');
+        }
+        function drawDiaryCard(entry) {
+            const canvas = document.getElementById('diaryCardCanvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const W = canvas.width, H = canvas.height;
+
+            const grad = ctx.createLinearGradient(0, 0, 0, H);
+            grad.addColorStop(0, '#fff5f7');
+            grad.addColorStop(0.5, '#ffffff');
+            grad.addColorStop(1, '#fffbeb');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.strokeStyle = '#fecdd3';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(28, 28, W - 56, H - 56);
+
+            // 信纸横线底纹
+            ctx.strokeStyle = 'rgba(251, 113, 133, 0.14)';
+            ctx.lineWidth = 1.5;
+            for (let y = 210; y <= 820; y += 52) {
+                ctx.beginPath();
+                ctx.moveTo(64, y);
+                ctx.lineTo(W - 64, y);
+                ctx.stroke();
+            }
+
+            const moodObj = entry.mood ? MOODS.find(m => m.id === entry.mood) : null;
+            ctx.fillStyle = '#f43f5e';
+            ctx.font = 'bold 24px sans-serif';
+            ctx.fillText('SECRET DIARY LETTER · 秘密基地悄悄话', 64, 92);
+
+            ctx.fillStyle = '#1e293b';
+            ctx.font = '900 34px sans-serif';
+            ctx.fillText(`To 亲爱的 · 来自 ${entry.author} ${moodObj ? moodObj.icon : ''}`, 64, 150);
+
+            ctx.fillStyle = '#334155';
+            ctx.font = 'bold 28px sans-serif';
+            const body = String(entry.content || (entry.image ? '[附图珍藏]' : '[语音留言]'));
+            const chars = Array.from(body);
+            let line = '', rowY = 250;
+            for (let i = 0; i < chars.length; i++) {
+                const ch = chars[i];
+                if (ch === '\n') {
+                    ctx.fillText(line, 64, rowY);
+                    line = '';
+                    rowY += 52;
+                    if (rowY > 815) break;
+                    continue;
+                }
+                const test = line + ch;
+                if (ctx.measureText(test).width > W - 128 && line) {
+                    ctx.fillText(line, 64, rowY);
+                    line = ch;
+                    rowY += 52;
+                    if (rowY > 815) break;
+                } else {
+                    line = test;
+                }
+            }
+            if (line && rowY <= 815) ctx.fillText(line, 64, rowY);
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 22px sans-serif';
+            ctx.fillText(`${formatTime(entry.time)} · 哼哼 💞 亲亲`, 64, 900);
+        }
+        function downloadDiaryCard() {
+            const canvas = document.getElementById('diaryCardCanvas');
+            if (!canvas) return;
+            const a = document.createElement('a');
+            a.download = `悄悄话信纸_${LoveCommon.getLocalDateStr()}.png`;
+            a.href = canvas.toDataURL('image/png');
+            a.click();
+            showToast('信纸卡片已保存 💌');
+        }
 
         async function saveDiary() {
             const input = document.getElementById('diaryInput');

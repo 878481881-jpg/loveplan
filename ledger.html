@@ -107,8 +107,20 @@
             </div>
 
             <div>
-                <div class="text-[11px] text-rose-100">区间恋爱总花销</div>
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] text-rose-100">区间恋爱总花销</span>
+                    <button type="button" onclick="promptSetMonthlyBudget()" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-white active:scale-95 transition">🎯 设月预算</button>
+                </div>
                 <div class="text-3xl font-black mt-0.5">¥<span id="totalExpenseVal">0.00</span></div>
+                <div id="monthlyBudgetBar" class="hidden mt-2 bg-white/15 rounded-2xl px-3 py-2 space-y-1">
+                    <div class="flex items-center justify-between text-[10px] font-bold text-white/95">
+                        <span id="monthlyBudgetText">本月预算 --</span>
+                        <span id="monthlyBudgetPctText">0%</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-white/25 rounded-full overflow-hidden">
+                        <div id="monthlyBudgetFill" class="h-full bg-white rounded-full transition-all" style="width:0%"></div>
+                    </div>
+                </div>
             </div>
 
             <!-- 双方各自花销展示 -->
@@ -166,7 +178,11 @@
                     <button type="button" onclick="setPayerFilter('亲亲')" id="pfQinBtn" class="px-2.5 py-0.5 rounded-full font-bold text-gray-500">亲亲</button>
                 </div>
             </div>
-            <input type="search" id="ledgerSearchInput" oninput="renderLedger()" placeholder="🔍 搜消费说明 / 城市..." class="w-full bg-rose-50/40 border border-rose-100 rounded-full px-3 py-1.5 text-xs font-medium text-gray-700 outline-none focus:border-rose-300">
+            <div class="flex items-center gap-1.5">
+                <input type="search" id="ledgerSearchInput" oninput="renderLedger()" placeholder="🔍 搜消费说明 / 城市..." class="flex-1 min-w-0 bg-rose-50/40 border border-rose-100 rounded-full px-3 py-1.5 text-xs font-medium text-gray-700 outline-none focus:border-rose-300">
+                <button type="button" onclick="exportLedgerCsv()" class="px-2.5 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-500 border border-rose-100 text-[10px] font-black shrink-0 active:scale-95 transition">📤 CSV</button>
+                <button type="button" onclick="openLedgerShareModal()" class="px-2.5 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-600 border border-amber-200 text-[10px] font-black shrink-0 active:scale-95 transition">🖼️ 账单图</button>
+            </div>
             <div id="ledgerList" class="space-y-2 max-h-[42dvh] min-h-[140px] overflow-y-auto pr-1 ledger-scroll"></div>
         </section>
     </main>
@@ -341,6 +357,20 @@
         </div>
     </div>
 
+    <!-- 账单分享长图弹窗 -->
+    <div id="ledgerShareModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" onclick="if(event.target===this) closeLedgerShareModal()">
+        <div class="bg-white rounded-[2rem] w-full max-w-sm p-4 shadow-2xl border-2 border-rose-100 flex flex-col max-h-[90dvh] space-y-3">
+            <div class="flex items-center justify-between shrink-0">
+                <h3 class="text-sm font-black text-rose-500">🖼️ 恋爱账单摘要长图</h3>
+                <button type="button" onclick="closeLedgerShareModal()" class="w-7 h-7 rounded-full bg-rose-50 text-gray-400 font-bold text-xs flex items-center justify-center">✕</button>
+            </div>
+            <div class="flex-1 overflow-y-auto flex justify-center bg-rose-50/40 rounded-2xl p-2">
+                <canvas id="ledgerShareCanvas" width="720" height="1040" class="w-full h-auto rounded-xl shadow-md bg-white"></canvas>
+            </div>
+            <button type="button" onclick="downloadLedgerShareImg()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-rose-400 to-pink-500 text-white text-xs font-black shadow-sm shrink-0">⬇️ 保存高清账单图</button>
+        </div>
+    </div>
+
     <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-gray-900/90 text-white px-5 py-2.5 rounded-full shadow-lg text-xs font-bold hidden pointer-events-none z-[120] whitespace-nowrap"></div>
 
     <script>
@@ -365,7 +395,8 @@
             return 'other';
         }
 
-        let ledgerData = { records: [] };
+        let ledgerData = { records: [], monthlyBudget: 0 };
+        let latestPeriodSnapshot = null;
         let periodMode = 'month'; // 'month' | 'year' | 'all' | 'range'
         let currentMonth = LoveCommon.getLocalDateStr().slice(0, 7);
         let currentYear = Number(currentMonth.slice(0, 4));
@@ -388,7 +419,10 @@
 
         function mergeDefaults(raw) {
             const d = (raw && typeof raw === 'object') ? raw : {};
-            return { records: Array.isArray(d.records) ? d.records : [] };
+            return {
+                records: Array.isArray(d.records) ? d.records : [],
+                monthlyBudget: Math.max(0, Number(d.monthlyBudget || 0) || 0)
+            };
         }
         function loadLocal() {
             try {
@@ -1148,6 +1182,25 @@
             document.getElementById('qinExpenseVal').innerText = qinExp.toFixed(2);
             document.getElementById('qinCountText').innerText = `${qinCnt} 笔`;
 
+            const budgetBar = document.getElementById('monthlyBudgetBar');
+            const budgetVal = Number(ledgerData.monthlyBudget || 0);
+            if (budgetBar) {
+                if (periodMode === 'month' && budgetVal > 0) {
+                    const pct = Math.round((totalExp / budgetVal) * 100);
+                    const remain = budgetVal - totalExp;
+                    document.getElementById('monthlyBudgetText').innerText = remain >= 0
+                        ? `本月预算 ¥${budgetVal.toFixed(0)} · 还剩 ¥${remain.toFixed(0)}`
+                        : `本月预算 ¥${budgetVal.toFixed(0)} · 已超 ¥${Math.abs(remain).toFixed(0)}`;
+                    document.getElementById('monthlyBudgetPctText').innerText = `${pct}%`;
+                    const fillEl = document.getElementById('monthlyBudgetFill');
+                    fillEl.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+                    fillEl.className = remain >= 0 ? 'h-full bg-white rounded-full transition-all' : 'h-full bg-amber-300 rounded-full transition-all';
+                    budgetBar.classList.remove('hidden');
+                } else {
+                    budgetBar.classList.add('hidden');
+                }
+            }
+
             const kw = (document.getElementById('ledgerSearchInput')?.value || '').trim().toLowerCase();
             const displayList = periodExpenses.filter(r => {
                 if (payerFilter !== 'all' && r.payer !== payerFilter) return false;
@@ -1252,6 +1305,11 @@
                 analysisModalSubtitle.innerText = `${periodLabel} · 共 ${periodExpenses.length} 笔消费`;
             }
 
+            latestPeriodSnapshot = {
+                periodLabel, totalExp, hengExp, hengCnt, qinExp, qinCnt,
+                periodExpenses, sortedCats, catMap, cityList
+            };
+
             const listEl = document.getElementById('ledgerList');
             if (!displayList.length) {
                 listEl.innerHTML = `<div class="bg-white/90 rounded-2xl p-8 text-center border border-rose-100 text-xs text-gray-400">当前筛选下还没有消费记录，点击右上角「➕ 记一笔」吧~</div>`;
@@ -1283,6 +1341,151 @@
                     </div>
                 </div>`;
             }).join('');
+        }
+
+        async function promptSetMonthlyBudget() {
+            const cur = Number(ledgerData.monthlyBudget || 0);
+            const raw = prompt('请输入每月恋爱预算上限（元，填 0 可隐藏预算条）：', cur > 0 ? String(cur) : '3000');
+            if (raw === null) return;
+            const val = Math.max(0, Math.round((parseFloat(raw) || 0) * 100) / 100);
+            const res = await LoveCommon.mutateJson(LEDGER_FILE, (draft) => {
+                const m = mergeDefaults(draft);
+                m.monthlyBudget = val;
+                return m;
+            }, { token: GITHUB_TOKEN, defaultValue: ledgerData, loadingText: '正在保存月度预算...', message: `Set monthly budget ${val}` });
+            if (res.ok && res.data) {
+                ledgerData = mergeDefaults(res.data);
+                saveLocal();
+                renderLedger();
+                showToast(val > 0 ? `已设置月度预算 ¥${val} 🎯` : '已取消预算提醒条');
+            }
+        }
+
+        function exportLedgerCsv() {
+            const snap = latestPeriodSnapshot;
+            if (!snap || !snap.periodExpenses.length) return showToast('当前区间没有可导出的消费记录~');
+            const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            const header = ['日期', '买单人', '分类', '金额(元)', '城市', '说明'];
+            const rows = snap.periodExpenses.map(r => {
+                const cat = CATS.find(c => c.id === normalizeCatId(r.category)) || CATS[5];
+                return [
+                    esc(r.date || ''),
+                    esc(r.payer || '共同'),
+                    esc(cat.name),
+                    esc(Number(r.amount || 0).toFixed(2)),
+                    esc(r.city || ''),
+                    esc(r.note || '')
+                ].join(',');
+            });
+            const csv = '\uFEFF' + [header.join(','), ...rows].join('\r\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `恋爱账本_${snap.periodLabel.replace(/[^\w\u4e00-\u9fa5-]/g, '')}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            showToast('已导出账本 CSV 文件 📤');
+        }
+
+        function openLedgerShareModal() {
+            if (!latestPeriodSnapshot) return;
+            document.getElementById('ledgerShareModal').classList.remove('hidden');
+            drawLedgerShareCanvas(latestPeriodSnapshot);
+        }
+        function closeLedgerShareModal() {
+            document.getElementById('ledgerShareModal').classList.add('hidden');
+        }
+        function drawLedgerShareCanvas(snap) {
+            const canvas = document.getElementById('ledgerShareCanvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const W = canvas.width, H = canvas.height;
+
+            const grad = ctx.createLinearGradient(0, 0, 0, H);
+            grad.addColorStop(0, '#fff5f7');
+            grad.addColorStop(0.55, '#ffffff');
+            grad.addColorStop(1, '#fffbeb');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.strokeStyle = '#fecdd3';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(26, 26, W - 52, H - 52);
+
+            ctx.fillStyle = '#f43f5e';
+            ctx.font = 'bold 24px sans-serif';
+            ctx.fillText('OUR LOVE LEDGER · 恋爱消费账单', 60, 88);
+
+            ctx.fillStyle = '#1e293b';
+            ctx.font = '900 44px sans-serif';
+            ctx.fillText(`${snap.periodLabel} 账单汇总`, 60, 148);
+
+            ctx.fillStyle = '#f43f5e';
+            ctx.font = '900 56px sans-serif';
+            ctx.fillText(`¥${snap.totalExp.toFixed(2)}`, 60, 224);
+
+            ctx.fillStyle = '#64748b';
+            ctx.font = 'bold 24px sans-serif';
+            ctx.fillText(`共 ${snap.periodExpenses.length} 笔消费 · 哼哼 ¥${snap.hengExp.toFixed(0)} · 亲亲 ¥${snap.qinExp.toFixed(0)}`, 60, 266);
+
+            // Top 分类条
+            ctx.fillStyle = '#1e293b';
+            ctx.font = '900 26px sans-serif';
+            ctx.fillText('📊 分类支出排行', 60, 330);
+
+            snap.sortedCats.slice(0, 5).forEach((c, idx) => {
+                const st = snap.catMap[c.id] || { total: 0, count: 0 };
+                const y = 372 + idx * 82;
+                const pct = snap.totalExp > 0 ? Math.round((st.total / snap.totalExp) * 100) : 0;
+                ctx.fillStyle = '#fff1f2';
+                ctx.beginPath();
+                ctx.roundRect(60, y, W - 120, 64, 18);
+                ctx.fill();
+
+                ctx.fillStyle = '#334155';
+                ctx.font = 'bold 24px sans-serif';
+                ctx.fillText(`${c.icon} ${c.name} (${st.count}笔)`, 82, y + 40);
+
+                ctx.fillStyle = '#e11d48';
+                ctx.font = '900 24px sans-serif';
+                const amtTxt = `¥${st.total.toFixed(0)} · ${pct}%`;
+                const tw = ctx.measureText(amtTxt).width;
+                ctx.fillText(amtTxt, W - 82 - tw, y + 40);
+            });
+
+            // 城市 Top 3
+            ctx.fillStyle = '#1e293b';
+            ctx.font = '900 26px sans-serif';
+            ctx.fillText('📍 热门打卡城市花销', 60, 815);
+            const topCities = snap.cityList.slice(0, 3);
+            if (topCities.length) {
+                topCities.forEach((ct, idx) => {
+                    const y = 855 + idx * 42;
+                    ctx.fillStyle = '#475569';
+                    ctx.font = 'bold 22px sans-serif';
+                    ctx.fillText(`${idx + 1}. ${ct.city}：¥${ct.total.toFixed(0)}（${ct.count}笔）`, 72, y);
+                });
+            } else {
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = 'bold 22px sans-serif';
+                ctx.fillText('暂无城市记录', 72, 860);
+            }
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 20px sans-serif';
+            ctx.fillText(`生成于 ${LoveCommon.getLocalDateStr()} · 哼哼 💞 亲亲`, 60, 992);
+        }
+        function downloadLedgerShareImg() {
+            const canvas = document.getElementById('ledgerShareCanvas');
+            if (!canvas) return;
+            const a = document.createElement('a');
+            a.download = `恋爱账单_${LoveCommon.getLocalDateStr()}.png`;
+            a.href = canvas.toDataURL('image/png');
+            a.click();
+            showToast('账单摘要长图已保存 🖼️');
         }
 
         function setFormPayer(who) {
