@@ -1,6 +1,6 @@
-// LovePlan PWA 极速离线壳 Service Worker (v25 - 全站现有模块体验全面升级)
-const CACHE_SHELL = 'loveplan-shell-v25';
-const CACHE_STATIC = 'loveplan-static-v25';
+// LovePlan PWA 极速离线壳 Service Worker (v27 - 时光机详情页默认用缩略图，点击放大再加载原图)
+const CACHE_SHELL = 'loveplan-shell-v27';
+const CACHE_STATIC = 'loveplan-static-v27';
 
 const SHELL_ASSETS = [
     './common.css',

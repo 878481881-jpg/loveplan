@@ -12,6 +12,7 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link rel="manifest" href="manifest.json">
     <script src="common.js"></script>
+    <script src="crypto-media.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="common.css">
     <style>
@@ -252,8 +253,10 @@
                 <button type="button" onclick="closeMemoryDetailModal()" class="w-7 h-7 rounded-full bg-rose-50 text-gray-400 font-bold text-xs flex items-center justify-center shrink-0">✕</button>
             </div>
             <div class="flex-1 overflow-y-auto space-y-2.5 pr-0.5 recap-scroll min-h-0">
-                <div id="mdImageWrap" class="hidden rounded-2xl overflow-hidden border border-rose-100 bg-rose-50/40">
-                    <img id="mdImage" src="" alt="回忆配图" class="w-full max-h-56 object-cover">
+                <div id="mdImageWrap" class="hidden rounded-2xl overflow-hidden border border-rose-100 bg-rose-50/40 relative flex items-center justify-center">
+                    <img id="mdImage" src="" alt="回忆配图" onclick="openRecapFullImage()" class="hidden w-full max-h-60 object-cover cursor-zoom-in">
+                    <span id="mdZoomHint" class="hidden pointer-events-none absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/55 text-white text-[10px] font-bold backdrop-blur-xs">🔍 点击放大</span>
+                    <video id="mdVideo" controls playsinline class="hidden w-full max-h-64"></video>
                 </div>
                 <div id="mdMetaChips" class="flex flex-wrap gap-1.5 text-[10px]"></div>
                 <div class="bg-rose-50/45 border border-rose-100 rounded-2xl p-3 text-xs text-gray-700 leading-relaxed whitespace-pre-wrap break-words" id="mdBody">--</div>
@@ -263,6 +266,12 @@
                 <a id="mdSourceLink" href="index.html" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-rose-400 to-pink-500 text-white text-xs font-black text-center">前往原页面 →</a>
             </div>
         </div>
+    </div>
+
+    <!-- 全屏放大原图查看器 -->
+    <div id="recapImageViewer" class="fixed inset-0 bg-black/95 z-[70] hidden flex items-center justify-center p-3" onclick="closeRecapFullImage()">
+        <button type="button" onclick="closeRecapFullImage()" class="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white text-base font-bold flex items-center justify-center z-10">✕</button>
+        <img id="recapFullImg" src="" alt="原图" onclick="event.stopPropagation()" class="max-w-full max-h-full object-contain rounded-lg select-none">
     </div>
 
     <!-- 周期报告年份/月份选择弹窗 -->
@@ -476,10 +485,28 @@
             }
         }
 
+        function isVideoUrl(u) {
+            const s = String(u || '').toLowerCase();
+            return /\.(mp4|mov|webm)(\?|$)/.test(s) || s.includes('video/');
+        }
+
+        async function resolveMediaSafely(rawUrl) {
+            if (!rawUrl) return '';
+            if (window.LoveCrypto && typeof window.LoveCrypto.resolveMediaUrl === 'function') {
+                try {
+                    return await window.LoveCrypto.resolveMediaUrl(rawUrl);
+                } catch (e) {}
+            }
+            return rawUrl;
+        }
+
+        let activeDetailMemId = '';
+        let activeDetailMemory = null;
+
         function collectTimelineMemories() {
             const memories = [];
             let seq = 0;
-            const pushMem = ({ ts, type, category, icon, title, desc, fullText, url, thumb, author, city, extra }) => {
+            const pushMem = ({ ts, type, category, icon, title, desc, fullText, url, thumb, fullUrl, isVideo, author, city, extra }) => {
                 if (!ts || !Number.isFinite(ts)) return;
                 const d = new Date(ts);
                 if (isNaN(d.getTime())) return;
@@ -495,6 +522,8 @@
                     fullText: String(fullText || desc || '').trim(),
                     url: url || 'index.html',
                     thumb: thumb || '',
+                    fullUrl: fullUrl || thumb || '',
+                    isVideo: Boolean(isVideo),
                     author: author || '',
                     city: city || '',
                     extra: extra || '',
@@ -521,6 +550,7 @@
                         fullText: txt || '（无文字内容）',
                         url: 'diary.html',
                         thumb: d.image || '',
+                        fullUrl: d.image || '',
                         author: who,
                         extra: d.mood ? `心情 ${d.mood}` : ''
                     });
@@ -532,6 +562,7 @@
                 const loc = p.place || p.location || '';
                 const likes = Array.isArray(p.likes) ? p.likes.length : Number(p.likes || 0);
                 const cap = p.caption || p.subject || '定格一张美好照片';
+                const vid = p.mediaType === 'video' || isVideoUrl(p.url);
                 pushMem({
                     ts,
                     type: '照片墙',
@@ -541,7 +572,9 @@
                     desc: [cap, loc].filter(Boolean).join(' · '),
                     fullText: cap,
                     url: 'photowall.html',
-                    thumb: p.thumbUrl || p.url || '',
+                    thumb: p.thumbUrl || (!vid ? p.url : '') || '',
+                    fullUrl: p.url || p.thumbUrl || '',
+                    isVideo: vid,
                     author: p.uploader || '',
                     city: loc,
                     extra: likes > 0 ? `❤️ ${likes} 赞` : ''
@@ -552,6 +585,9 @@
                 const ts = parseTs(tr.tripDate || tr.date || tr.time || tr.id);
                 const city = [tr.province, tr.city].filter(Boolean).join(' · ') || tr.city || '远方';
                 const txt = tr.description || tr.note || tr.title || '留下两人的旅行脚印';
+                const firstImg = Array.isArray(tr.images) && tr.images[0] ? tr.images[0] : {};
+                const thumb = tr.thumbUrl || firstImg.thumbUrl || firstImg.url || tr.url || '';
+                const fullUrl = tr.url || firstImg.url || thumb;
                 pushMem({
                     ts,
                     type: '旅游足迹',
@@ -561,7 +597,9 @@
                     desc: txt.slice(0, 56),
                     fullText: txt,
                     url: 'travel.html',
-                    thumb: tr.thumbUrl || tr.url || '',
+                    thumb,
+                    fullUrl,
+                    isVideo: isVideoUrl(fullUrl),
                     author: tr.uploader || '',
                     city,
                     extra: tr.transport ? `出行方式：${tr.transport}` : ''
@@ -580,6 +618,8 @@
                     desc: desc.slice(0, 56),
                     fullText: desc || ev.title || '纪念档案',
                     url: 'djs.html?tab=dag',
+                    thumb: ev.photoUrl || '',
+                    fullUrl: ev.photoUrl || '',
                     extra: ev.stars ? `${'⭐'.repeat(Math.min(5, Number(ev.stars)))}` : ''
                 });
             });
@@ -595,7 +635,9 @@
                     title: fe.title || '难忘的第一次',
                     desc: detail.slice(0, 56),
                     fullText: detail || fe.title || '难忘的第一次',
-                    url: 'djs.html?tab=first'
+                    url: 'djs.html?tab=first',
+                    thumb: fe.thumbUrl || fe.url || '',
+                    fullUrl: fe.url || fe.thumbUrl || ''
                 });
             });
 
@@ -674,8 +716,8 @@
 
         function renderSpotlightCardHtml(m) {
             const thumbHtml = m.thumb
-                ? `<img src="${escapeAttr(m.thumb)}" alt="" class="w-14 h-14 rounded-2xl object-cover shrink-0 border border-rose-100 bg-rose-50" onerror="this.style.display='none'">`
-                : `<div class="w-11 h-11 rounded-2xl bg-white border border-rose-100 flex items-center justify-center text-xl shrink-0">${m.icon}</div>`;
+                ? `<img src="${escapeAttr(m.thumb)}" data-safe-src="${escapeAttr(m.thumb)}" alt="" class="w-14 h-14 rounded-2xl object-cover shrink-0 border border-rose-100 bg-rose-50">`
+                : `<div class="w-11 h-11 rounded-2xl bg-white border border-rose-100 flex items-center justify-center text-xl shrink-0">${m.isVideo ? '🎬' : m.icon}</div>`;
             return `
             <button type="button" onclick="openMemoryDetailModal('${escapeAttr(m.memId)}')" class="w-full text-left bg-rose-50/75 hover:bg-rose-100/75 border border-rose-100 rounded-2xl p-3 flex items-center gap-3 transition active:scale-[0.99]">
                 ${thumbHtml}
@@ -752,6 +794,9 @@
                 return;
             }
             box.innerHTML = hits.slice(0, 4).map(renderSpotlightCardHtml).join('');
+            if (window.LoveCrypto && typeof window.LoveCrypto.scanDocumentMedia === 'function') {
+                window.LoveCrypto.scanDocumentMedia(box);
+            }
         }
 
         function shuffleSpotlightMemory() {
@@ -839,8 +884,8 @@
                     html += `<div class="sticky top-0 z-10 bg-white/95 backdrop-blur-xs py-1 text-[11px] font-black text-rose-500 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-400 inline-block"></span><span>${yy}年${Number(mm)}月</span></div>`;
                 }
                 const thumbHtml = m.thumb
-                    ? `<img src="${escapeAttr(m.thumb)}" alt="" class="w-11 h-11 rounded-xl object-cover shrink-0 border border-rose-100 bg-rose-50" onerror="this.style.display='none'">`
-                    : `<div class="w-9 h-9 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-base shrink-0">${m.icon}</div>`;
+                    ? `<img src="${escapeAttr(m.thumb)}" data-safe-src="${escapeAttr(m.thumb)}" alt="" class="w-11 h-11 rounded-xl object-cover shrink-0 border border-rose-100 bg-rose-50">`
+                    : `<div class="w-9 h-9 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-base shrink-0">${m.isVideo ? '🎬' : m.icon}</div>`;
                 html += `
                 <div class="pl-2.5 border-l-2 border-rose-100 ml-1">
                     <button type="button" onclick="openMemoryDetailModal('${escapeAttr(m.memId)}')" class="w-full text-left bg-rose-50/35 hover:bg-rose-50 border border-rose-100 rounded-2xl p-2.5 flex items-center gap-2.5 transition active:scale-[0.99]">
@@ -861,24 +906,19 @@
                 html += `<button type="button" onclick="showMoreTimeline()" class="w-full py-2 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-500 text-xs font-black border border-rose-100 transition">再看 40 条（还有 ${filtered.length - timelineLimit} 条）</button>`;
             }
             listEl.innerHTML = html;
+            if (window.LoveCrypto && typeof window.LoveCrypto.scanDocumentMedia === 'function') {
+                window.LoveCrypto.scanDocumentMedia(listEl);
+            }
         }
 
-        function openMemoryDetailModal(memId) {
+        async function openMemoryDetailModal(memId) {
             const m = memoryMap.get(memId);
             if (!m) return;
+            activeDetailMemId = memId;
+            activeDetailMemory = m;
             document.getElementById('mdIcon').innerText = m.icon;
             document.getElementById('mdType').innerText = `${m.type} · ${m.ymd}`;
             document.getElementById('mdTitle').innerText = m.title;
-
-            const imgWrap = document.getElementById('mdImageWrap');
-            const imgEl = document.getElementById('mdImage');
-            if (m.thumb) {
-                imgEl.src = m.thumb;
-                imgWrap.classList.remove('hidden');
-            } else {
-                imgEl.src = '';
-                imgWrap.classList.add('hidden');
-            }
 
             const chips = [];
             if (m.author) chips.push(`<span class="px-2 py-0.5 rounded-full font-bold border ${m.author === '哼哼' ? 'bg-sky-50 text-sky-600 border-sky-100' : 'bg-rose-50 text-rose-500 border-rose-100'}">👦 ${escapeHtml(m.author)}</span>`);
@@ -887,11 +927,78 @@
             document.getElementById('mdMetaChips').innerHTML = chips.join('');
             document.getElementById('mdBody').innerText = m.fullText || m.desc || m.title;
             document.getElementById('mdSourceLink').href = m.url || 'index.html';
+
+            const imgWrap = document.getElementById('mdImageWrap');
+            const imgEl = document.getElementById('mdImage');
+            const zoomHint = document.getElementById('mdZoomHint');
+            const vidEl = document.getElementById('mdVideo');
+
+            imgEl.classList.add('hidden');
+            imgEl.removeAttribute('src');
+            zoomHint.classList.add('hidden');
+            vidEl.pause();
+            vidEl.classList.add('hidden');
+            vidEl.removeAttribute('src');
+
+            const previewUrl = m.isVideo ? (m.fullUrl || m.thumb) : (m.thumb || m.fullUrl);
+            if (previewUrl) {
+                imgWrap.classList.remove('hidden');
+            } else {
+                imgWrap.classList.add('hidden');
+            }
+
             document.getElementById('memoryDetailModal').classList.remove('hidden');
+
+            if (previewUrl) {
+                const resolvedPreview = await resolveMediaSafely(previewUrl);
+                if (activeDetailMemId !== memId) return;
+                const finalSrc = resolvedPreview || previewUrl;
+                if (m.isVideo) {
+                    vidEl.src = finalSrc;
+                    vidEl.classList.remove('hidden');
+                } else {
+                    imgEl.src = finalSrc;
+                    imgEl.classList.remove('hidden');
+                    zoomHint.classList.remove('hidden');
+                }
+            }
         }
 
         function closeMemoryDetailModal() {
+            activeDetailMemId = '';
+            activeDetailMemory = null;
+            const vidEl = document.getElementById('mdVideo');
+            if (vidEl) {
+                vidEl.pause();
+                vidEl.removeAttribute('src');
+            }
             document.getElementById('memoryDetailModal').classList.add('hidden');
+        }
+
+        async function openRecapFullImage() {
+            const m = activeDetailMemory;
+            const mdImg = document.getElementById('mdImage');
+            const fullImgEl = document.getElementById('recapFullImg');
+            const viewer = document.getElementById('recapImageViewer');
+            if (!m || !fullImgEl || !viewer) return;
+
+            const openedMemId = m.memId;
+            fullImgEl.src = (mdImg && mdImg.src) || '';
+            viewer.classList.remove('hidden');
+
+            const targetFull = m.fullUrl || m.thumb;
+            if (targetFull) {
+                const resolved = await resolveMediaSafely(targetFull);
+                if (activeDetailMemId !== openedMemId || viewer.classList.contains('hidden')) return;
+                if (resolved) fullImgEl.src = resolved;
+            }
+        }
+
+        function closeRecapFullImage() {
+            const viewer = document.getElementById('recapImageViewer');
+            const fullImgEl = document.getElementById('recapFullImg');
+            if (viewer) viewer.classList.add('hidden');
+            if (fullImgEl) fullImgEl.removeAttribute('src');
         }
 
         function shiftReportPeriod(delta) {
